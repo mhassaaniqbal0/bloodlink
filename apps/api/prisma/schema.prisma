@@ -1,0 +1,146 @@
+// BloodLink database schema.
+// Locations are stored as PostGIS geography points (SRID 4326) so the API can
+// run "donors within N km" queries with ST_DWithin on a GiST index.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum Role {
+  DONOR
+  REQUESTER
+  HOSPITAL
+  ADMIN
+}
+
+enum BloodGroup {
+  O_NEG
+  O_POS
+  A_NEG
+  A_POS
+  B_NEG
+  B_POS
+  AB_NEG
+  AB_POS
+}
+
+enum Urgency {
+  NORMAL
+  URGENT
+  CRITICAL
+}
+
+enum RequestStatus {
+  OPEN
+  COVERED
+  FULFILLED
+  EXPIRED
+  CANCELLED
+}
+
+enum PledgeStatus {
+  GOING
+  DONATED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  phone        String?
+  role         Role      @default(DONOR)
+  verifiedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  donorProfile      DonorProfile?
+  requests          BloodRequest[]
+  pushSubscriptions PushSubscription[]
+  notifications     Notification[]
+}
+
+model DonorProfile {
+  userId         String                                 @id
+  user           User                                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodGroup     BloodGroup
+  dateOfBirth    DateTime                               @db.Date
+  lastDonationAt DateTime?
+  available      Boolean                                @default(true)
+  city           String
+  /// Exact location: never sent to other users, only used for distance search.
+  location       Unsupported("geography(Point, 4326)")
+  notifyRadiusKm Int                                    @default(10)
+  updatedAt      DateTime                               @updatedAt
+
+  pledges Pledge[]
+
+  @@index([location], name: "donor_location_gist", type: Gist)
+  @@index([bloodGroup, available])
+}
+
+model BloodRequest {
+  id           String                                 @id @default(uuid())
+  requesterId  String
+  requester    User                                   @relation(fields: [requesterId], references: [id])
+  patientName  String
+  bloodGroup   BloodGroup
+  unitsNeeded  Int
+  hospitalName String
+  city         String
+  location     Unsupported("geography(Point, 4326)")
+  urgency      Urgency                                @default(URGENT)
+  status       RequestStatus                          @default(OPEN)
+  note         String?
+  expiresAt    DateTime
+  createdAt    DateTime                               @default(now())
+  updatedAt    DateTime                               @updatedAt
+
+  pledges Pledge[]
+
+  @@index([location], name: "request_location_gist", type: Gist)
+  @@index([status, expiresAt])
+}
+
+model Pledge {
+  id          String       @id @default(uuid())
+  requestId   String
+  request     BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donorId     String
+  donor       DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
+  status      PledgeStatus @default(GOING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([requestId, donorId])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}

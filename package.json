@@ -1,0 +1,19 @@
+{
+  "name": "bloodlink",
+  "private": true,
+  "description": "BloodLink - match urgent blood requests with nearby eligible donors",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @bloodlink/shared",
+    "dev:web": "npm run dev -w @bloodlink/web",
+    "dev:api": "npm run start:dev -w @bloodlink/api",
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

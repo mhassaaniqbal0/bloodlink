@@ -1,0 +1,70 @@
+# BloodLink
+
+**Find eligible blood donors nearby, fast.**
+
+BloodLink matches urgent blood requests with nearby donors who have a compatible blood group and are eligible to donate. It also keeps each donor's phone number and exact location private until they agree to help.
+
+> Status: in development. Phase 1 (MVP) is being built.
+
+## The problem
+
+In Pakistan, families often find blood donors by posting in WhatsApp groups and on social media. Requests reach the wrong people, donors who recently gave blood get asked again, and some requests get twenty replies while others get none.
+
+## How BloodLink solves it
+
+- **Compatible matching:** a request for B+ only reaches O−, O+, B− and B+ donors.
+- **Eligibility:** donors are skipped if they gave blood in the last 90 days, are outside the 18–60 age range, or have paused availability.
+- **Nearby first:** searches 5 km, then widens to 10 km and 25 km until enough donors are found (PostGIS).
+- **No over- or under-response:** donors tap "I'm going"; the request shows units needed vs. pledged and closes when covered.
+- **Privacy:** requesters see "Donor, 2.3 km away", never an exact location; contact details are shared only after a donor accepts.
+- **Thalassemia support (planned):** regular donors scheduled ahead of each patient's transfusion.
+
+## Tech stack
+
+| Part | Tech |
+|---|---|
+| Web app | Next.js, TypeScript, Tailwind CSS, Leaflet + OpenStreetMap |
+| API | NestJS, Prisma, Socket.io |
+| Database | PostgreSQL + PostGIS (Neon) |
+| Shared rules | TypeScript package with unit tests (Vitest) |
+| Hosting | Vercel (web), Render (API), Neon (database) |
+
+## Project structure
+
+```
+apps/web          Next.js front end
+apps/api          NestJS API, Prisma schema and seed data
+packages/shared   Blood compatibility, eligibility and matching rules (+ tests)
+```
+
+## Running locally
+
+Requires Node.js 22+ and a Postgres database with PostGIS (a free Neon database works).
+
+```bash
+npm install --legacy-peer-deps
+npm run build:shared
+
+# API
+cp apps/api/.env.example apps/api/.env   # then fill in DATABASE_URL
+npm run db:migrate -w @bloodlink/api
+npm run db:seed -w @bloodlink/api
+npm run dev:api
+
+# Web (in another terminal)
+npm run dev:web
+```
+
+Run all tests with `npm test`.
+
+## Roadmap
+
+- [x] Shared rules: blood compatibility, eligibility, widening radius search
+- [x] Database schema and seed data (Islamabad / Rawalpindi)
+- [ ] Sign up, login, email verification, roles
+- [ ] Donor onboarding with map location
+- [ ] Blood requests, matching and notifications (email + push)
+- [ ] Live pledge updates and contact reveal
+- [ ] Deploy with demo accounts
+- [ ] Thalassemia patient scheduling
+- [ ] Admin dashboard, Urdu/English, CI
