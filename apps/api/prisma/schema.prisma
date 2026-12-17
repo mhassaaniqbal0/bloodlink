@@ -145,3 +145,32 @@ model PushSubscription {
   auth      String
   createdAt DateTime @default(now())
 }
+
+/// Refresh tokens for signed-in clients (@nestjs/authentication RefreshTokenStore).
+/// `id` is the SHA-256 of the token; the token itself is never stored.
+/// No foreign key to User on purpose: the store is also checked by the
+/// library's contract tests with made-up user ids.
+model RefreshToken {
+  id              String    @id
+  familyId        String
+  userId          String
+  createdAt       DateTime
+  expiresAt       DateTime
+  familyExpiresAt DateTime
+  usedAt          DateTime?
+  claims          Json?
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([familyExpiresAt])
+}
+
+/// A revoked refresh-token family (signed out, or a reused token was detected).
+/// Kept until the family's absolute expiry so tokens saved later stay revoked.
+model RevokedTokenFamily {
+  familyId  String   @id
+  revokedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

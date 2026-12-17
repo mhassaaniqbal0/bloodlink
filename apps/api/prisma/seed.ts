@@ -1,7 +1,7 @@
 // Seeds fake donors around Islamabad/Rawalpindi plus two demo accounts.
 // Run with: npm run db:seed -w api
 import { PrismaClient, BloodGroup, Role } from '@prisma/client';
-import bcrypt from 'bcryptjs';
+import { PasswordHasher } from '@nestjs/authentication';
 
 const prisma = new PrismaClient();
 
@@ -55,8 +55,10 @@ async function createDonor(opts: {
 
 async function main() {
   const demoPassword = process.env.SEED_DEMO_PASSWORD ?? 'bloodlink-demo';
-  const passwordHash = await bcrypt.hash(demoPassword, 10);
+  const passwordHash = await new PasswordHasher().hash(demoPassword);
 
+  await prisma.refreshToken.deleteMany();
+  await prisma.revokedTokenFamily.deleteMany();
   await prisma.pledge.deleteMany();
   await prisma.bloodRequest.deleteMany();
   await prisma.donorProfile.deleteMany();
