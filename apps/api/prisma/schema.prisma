@@ -70,58 +70,65 @@ model User {
 }
 
 model DonorProfile {
-  userId         String                                 @id
-  user           User                                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String                                @id
+  user           User                                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   bloodGroup     BloodGroup
-  dateOfBirth    DateTime                               @db.Date
+  dateOfBirth    DateTime                              @db.Date
   lastDonationAt DateTime?
-  available      Boolean                                @default(true)
+  available      Boolean                               @default(true)
   city           String
   /// Exact location: never sent to other users, only used for distance search.
   location       Unsupported("geography(Point, 4326)")
-  notifyRadiusKm Int                                    @default(10)
-  updatedAt      DateTime                               @updatedAt
+  notifyRadiusKm Int                                   @default(10)
+  updatedAt      DateTime                              @updatedAt
 
   pledges Pledge[]
+  matches RequestMatch[]
 
   @@index([location], name: "donor_location_gist", type: Gist)
   @@index([bloodGroup, available])
 }
 
 model BloodRequest {
-  id           String                                 @id @default(uuid())
-  requesterId  String
-  requester    User                                   @relation(fields: [requesterId], references: [id])
-  patientName  String
-  bloodGroup   BloodGroup
-  unitsNeeded  Int
-  hospitalName String
-  city         String
-  location     Unsupported("geography(Point, 4326)")
-  urgency      Urgency                                @default(URGENT)
-  status       RequestStatus                          @default(OPEN)
-  note         String?
-  expiresAt    DateTime
-  createdAt    DateTime                               @default(now())
-  updatedAt    DateTime                               @updatedAt
+  id             String                                @id @default(uuid())
+  requesterId    String
+  requester      User                                  @relation(fields: [requesterId], references: [id])
+  patientName    String
+  bloodGroup     BloodGroup
+  unitsNeeded    Int
+  hospitalName   String
+  city           String
+  location       Unsupported("geography(Point, 4326)")
+  urgency        Urgency                               @default(URGENT)
+  status         RequestStatus                         @default(OPEN)
+  note           String?
+  /// How many donors were alerted when the request was created, and how far the search had to go.
+  matchedDonors  Int                                   @default(0)
+  searchRadiusKm Int?
+  expiresAt      DateTime
+  createdAt      DateTime                              @default(now())
+  updatedAt      DateTime                              @updatedAt
 
   pledges Pledge[]
+  matches RequestMatch[]
 
   @@index([location], name: "request_location_gist", type: Gist)
   @@index([status, expiresAt])
+  @@index([requesterId, createdAt])
 }
 
 model Pledge {
-  id          String       @id @default(uuid())
-  requestId   String
-  request     BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  donorId     String
-  donor       DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
-  status      PledgeStatus @default(GOING)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id        String       @id @default(uuid())
+  requestId String
+  request   BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donorId   String
+  donor     DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
+  status    PledgeStatus @default(GOING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@unique([requestId, donorId])
+  @@index([requestId, status])
 }
 
 model Notification {
@@ -173,4 +180,17 @@ model RevokedTokenFamily {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+/// A donor alerted for a request, and how far they were. Decides who can see and pledge to it.
+model RequestMatch {
+  requestId  String
+  request    BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donorId    String
+  donor      DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
+  distanceKm Float
+  createdAt  DateTime     @default(now())
+
+  @@id([requestId, donorId])
+  @@index([donorId, createdAt])
 }

@@ -23,13 +23,15 @@ function ClickToPick({ onPick }: { onPick: (p: LatLng) => void }) {
  * placed. Later pin moves only pan, so a user who zoomed in to place the pin
  * precisely keeps their zoom.
  */
-function FitCircle({ value, radiusKm }: { value: LatLng | null; radiusKm: number }) {
+function FitCircle({ value, radiusKm }: { value: LatLng | null; radiusKm?: number }) {
   const map = useMap();
   const hasPin = value !== null;
 
   // Reads the current pin without making pin moves re-run the fit.
   const fitToCircle = useEffectEvent(() => {
-    if (value) map.fitBounds(latLng(value.lat, value.lng).toBounds(radiusKm * 2000), { padding: [16, 16] });
+    if (!value) return;
+    if (radiusKm) map.fitBounds(latLng(value.lat, value.lng).toBounds(radiusKm * 2000), { padding: [16, 16] });
+    else map.setView([value.lat, value.lng], Math.max(map.getZoom(), 13));
   });
 
   useEffect(() => {
@@ -44,8 +46,8 @@ function FitCircle({ value, radiusKm }: { value: LatLng | null; radiusKm: number
 }
 
 /**
- * Click the map to place your pin. The red circle shows how far away a
- * request can be and still alert you. Uses OpenStreetMap: no API key.
+ * Click the map to place a pin. With `radiusKm`, a red circle shows how far
+ * away a request can be and still alert the donor. Uses OpenStreetMap: no API key.
  */
 export default function LocationPicker({
   value,
@@ -54,7 +56,7 @@ export default function LocationPicker({
 }: {
   value: LatLng | null;
   onChange: (p: LatLng) => void;
-  radiusKm: number;
+  radiusKm?: number;
 }) {
   const center = value ?? DEFAULT_CENTER;
   return (
@@ -72,11 +74,13 @@ export default function LocationPicker({
       <FitCircle value={value} radiusKm={radiusKm} />
       {value && (
         <>
-          <Circle
-            center={[value.lat, value.lng]}
-            radius={radiusKm * 1000}
-            pathOptions={{ color: '#b91c1c', weight: 1, fillOpacity: 0.08 }}
-          />
+          {radiusKm ? (
+            <Circle
+              center={[value.lat, value.lng]}
+              radius={radiusKm * 1000}
+              pathOptions={{ color: '#b91c1c', weight: 1, fillOpacity: 0.08 }}
+            />
+          ) : null}
           <CircleMarker
             center={[value.lat, value.lng]}
             radius={9}
