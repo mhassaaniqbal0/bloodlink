@@ -9,6 +9,7 @@ import { envSchema, JWT_AUDIENCE, JWT_ISSUER, type Env } from './config/env.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
+import { DonorsModule } from './donors/donors.module.js';
 import { HealthController } from './health/health.controller.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -44,6 +45,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 100 }] }),
     AuthModule,
     UsersModule,
+    DonorsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

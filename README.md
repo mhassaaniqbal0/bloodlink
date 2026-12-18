@@ -52,6 +52,7 @@ npm run db:seed -w @bloodlink/api
 npm run dev:api
 
 # Web (in another terminal)
+cp apps/web/.env.example apps/web/.env.local
 npm run dev:web
 ```
 
@@ -61,8 +62,9 @@ Run all tests with `npm test`.
 
 - [x] Shared rules: blood compatibility, eligibility, widening radius search
 - [x] Database schema and seed data (Islamabad / Rawalpindi)
-- [ ] Sign up, login, email verification, roles
-- [ ] Donor onboarding with map location
+- [x] Sign up, login, token refresh, roles, rate limits
+- [ ] Email verification
+- [x] Donor onboarding with map location, eligibility and availability
 - [ ] Blood requests, matching and notifications (email + push)
 - [ ] Live pledge updates and contact reveal
 - [ ] Deploy with demo accounts
