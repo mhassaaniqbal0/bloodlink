@@ -21,6 +21,11 @@ export function Header() {
               <Link href="/dashboard" className="text-stone-700 hover:text-stone-900">
                 Dashboard
               </Link>
+              {user.role !== 'DONOR' ? (
+                <Link href="/requests/new" className="font-semibold text-red-700 hover:text-red-800">
+                  Request blood
+                </Link>
+              ) : null}
               <span className="hidden text-stone-500 sm:inline">{user.name}</span>
               <button
                 className="text-stone-700 hover:text-stone-900"

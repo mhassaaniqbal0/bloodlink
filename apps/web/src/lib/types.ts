@@ -32,3 +32,37 @@ export interface DonorProfile {
     eligibleFrom?: string;
   };
 }
+
+export type Urgency = 'NORMAL' | 'URGENT' | 'CRITICAL';
+export type RequestStatus = 'OPEN' | 'COVERED' | 'FULFILLED' | 'EXPIRED' | 'CANCELLED';
+
+export interface BloodRequest {
+  id: string;
+  patientName: string;
+  bloodGroup: string;
+  unitsNeeded: number;
+  unitsPledged: number;
+  hospitalName: string;
+  city: string;
+  location: { lat: number; lng: number };
+  urgency: Urgency;
+  status: RequestStatus;
+  note: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+/** The requester's view: how many donors were alerted and who is coming (by distance only). */
+export interface OwnBloodRequest extends BloodRequest {
+  matchedDonors: number;
+  searchRadiusKm: number | null;
+  pledges: { distanceKm: number; pledgedAt: string }[];
+}
+
+/** An alerted donor's view. */
+export interface DonorBloodRequest extends BloodRequest {
+  distanceKm: number;
+  myPledge: 'GOING' | 'CANCELLED' | null;
+}
+
+export const isOwnRequest = (r: BloodRequest): r is OwnBloodRequest => 'pledges' in r;

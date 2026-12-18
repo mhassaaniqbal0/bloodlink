@@ -6,7 +6,8 @@ import { Button, Card, FormError } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import type { DonorProfile } from '@/lib/types';
+import { PledgeProgress, StatusBadge, timeAgo, timeLeft, UrgencyBadge } from '@/components/request-bits';
+import type { BloodRequest, DonorBloodRequest, DonorProfile } from '@/lib/types';
 
 export default function DashboardPage() {
   return (
@@ -143,17 +144,113 @@ function DonorPanel() {
           Edit profile
         </Link>
       </Card>
+
+      <div className="sm:col-span-2">
+        <NearbyRequests />
+      </div>
     </div>
   );
 }
 
-function RequesterPanel() {
+/** Requests this donor was alerted for, most urgent first. */
+function NearbyRequests() {
+  const { authFetch } = useAuth();
+  const [requests, setRequests] = useState<DonorBloodRequest[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    authFetch<DonorBloodRequest[]>('/requests/nearby')
+      .then(setRequests)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load requests.'));
+  }, [authFetch]);
+
   return (
-    <Card className="mt-6">
-      <h2 className="text-lg font-semibold">Blood requests are coming next</h2>
-      <p className="mt-1 text-stone-600">
-        Soon you will be able to post a request for a patient here and see nearby donors respond in real time.
-      </p>
-    </Card>
+    <section>
+      <h2 className="mt-4 text-lg font-semibold">Requests near you</h2>
+      {error ? <FormError message={error} /> : null}
+      {requests === null && !error ? <p className="mt-2 text-stone-500">Loading…</p> : null}
+      {requests?.length === 0 ? (
+        <Card className="mt-2">
+          <p className="text-stone-600">No one near you needs your blood group right now. We will alert you when they do.</p>
+        </Card>
+      ) : null}
+      <ul className="mt-2 flex flex-col gap-3">
+        {requests?.map((r) => (
+          <li key={r.id}>
+            <RequestCard request={r} detail={`${r.distanceKm} km away${r.myPledge === 'GOING' ? ' · you are going' : ''}`} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RequestCard({ request: r, detail }: { request: BloodRequest; detail: string }) {
+  const live = r.status === 'OPEN' || r.status === 'COVERED';
+  return (
+    <Link href={`/requests/${r.id}`} className="block rounded-xl border border-stone-200 bg-white p-4 hover:border-red-700">
+      <div className="flex items-start gap-4">
+        <span className="w-12 shrink-0 text-2xl font-bold text-red-700">{r.bloodGroup}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={r.status} />
+            <UrgencyBadge urgency={r.urgency} />
+          </div>
+          <p className="mt-1.5 font-semibold">
+            {r.hospitalName}, {r.city}
+          </p>
+          <p className="text-sm text-stone-500">
+            {detail} · posted {timeAgo(r.createdAt)}
+            {live ? ` · closes ${timeLeft(r.expiresAt)}` : ''}
+          </p>
+          <div className="mt-3">
+            <PledgeProgress pledged={r.unitsPledged} needed={r.unitsNeeded} />
+          </div>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function RequesterPanel() {
+  const { authFetch } = useAuth();
+  const [requests, setRequests] = useState<BloodRequest[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    authFetch<BloodRequest[]>('/requests/mine')
+      .then(setRequests)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your requests.'));
+  }, [authFetch]);
+
+  return (
+    <div className="mt-6 flex flex-col gap-4">
+      <Card className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Need blood for a patient?</h2>
+          <p className="text-stone-600">We alert eligible donors near the hospital in seconds.</p>
+        </div>
+        <Link
+          href="/requests/new"
+          className="shrink-0 rounded-lg bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800"
+        >
+          Request blood
+        </Link>
+      </Card>
+
+      <section>
+        <h2 className="text-lg font-semibold">Your requests</h2>
+        {error ? <FormError message={error} /> : null}
+        {requests === null && !error ? <p className="mt-2 text-stone-500">Loading…</p> : null}
+        {requests?.length === 0 ? <p className="mt-2 text-stone-500">You have not posted any requests yet.</p> : null}
+        <ul className="mt-2 flex flex-col gap-3">
+          {requests?.map((r) => (
+            <li key={r.id}>
+              <RequestCard request={r} detail={`For ${r.patientName}`} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }

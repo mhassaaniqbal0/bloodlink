@@ -10,6 +10,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { DonorsModule } from './donors/donors.module.js';
+import { RequestsModule } from './requests/requests.module.js';
 import { HealthController } from './health/health.controller.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -46,6 +47,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     UsersModule,
     DonorsModule,
+    RequestsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

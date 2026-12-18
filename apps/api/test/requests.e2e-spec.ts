@@ -1,0 +1,184 @@
+import type { INestApplication } from '@nestjs/common';
+import { TokenService } from '@nestjs/authentication';
+import request from 'supertest';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createTestApp } from './app.factory.js';
+
+/**
+ * Runs in Quetta, far from the seeded Islamabad/Rawalpindi donors, with
+ * throwaway accounts created directly (sign-up is rate limited) and deleted
+ * at the end.
+ */
+const stamp = Date.now();
+const QUETTA = { lat: 30.1798, lng: 66.975 };
+const KM_LAT = 1 / 111.2; // degrees of latitude per km
+const north = (km: number) => ({ lat: QUETTA.lat + km * KM_LAT, lng: QUETTA.lng });
+const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+
+type Donor = {
+  key: string;
+  bloodGroup: 'O_NEG' | 'O_POS' | 'A_POS' | 'B_POS';
+  km: number;
+  notifyRadiusKm?: number;
+  available?: boolean;
+  lastDonationAt?: Date | null;
+  dateOfBirth?: string;
+};
+
+// A request for B+ can take O-, O+, B- and B+.
+const DONORS: Donor[] = [
+  { key: 'oNeg2km', bloodGroup: 'O_NEG', km: 2 },
+  { key: 'bPos7km', bloodGroup: 'B_POS', km: 7 },
+  { key: 'oPos20km', bloodGroup: 'O_POS', km: 20, notifyRadiusKm: 25 },
+  { key: 'aPos1km', bloodGroup: 'A_POS', km: 1 }, // incompatible
+  { key: 'donatedRecently', bloodGroup: 'B_POS', km: 3, lastDonationAt: daysAgo(30) },
+  { key: 'paused', bloodGroup: 'B_POS', km: 4, available: false },
+  { key: 'tooOld', bloodGroup: 'B_POS', km: 2, dateOfBirth: '1950-01-01' },
+  { key: 'outsideOwnRadius', bloodGroup: 'B_POS', km: 20, notifyRadiusKm: 10 },
+];
+
+const newRequest = {
+  patientName: 'E2E Patient',
+  bloodGroup: 'B+',
+  unitsNeeded: 1,
+  hospitalName: 'Bolan Medical Complex',
+  city: 'Quetta',
+  location: QUETTA,
+  urgency: 'CRITICAL',
+  expiresInHours: 6,
+};
+
+describe('Blood requests and matching (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let http: ReturnType<typeof request>;
+  const tokens: Record<string, string> = {};
+  const ids: Record<string, string> = {};
+  let requestId: string;
+
+  async function makeUser(key: string, role: 'DONOR' | 'REQUESTER') {
+    const user = await prisma.user.create({
+      data: { name: `E2E ${key}`, email: `e2e-${key}-${stamp}@test.bloodlink`.toLowerCase(), passwordHash: 'unused', role },
+    });
+    ids[key] = user.id;
+    tokens[key] = (await app.get(TokenService).issue(user.id, { method: 'password' })).accessToken;
+    return user.id;
+  }
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    http = request(app.getHttpServer());
+    await makeUser('requester', 'REQUESTER');
+    for (const d of DONORS) {
+      const userId = await makeUser(d.key, 'DONOR');
+      const at = north(d.km);
+      await prisma.$executeRaw`
+        INSERT INTO "DonorProfile" ("userId", "bloodGroup", "dateOfBirth", "lastDonationAt", "available", "city",
+          "location", "notifyRadiusKm", "updatedAt")
+        VALUES (${userId}, ${d.bloodGroup}::"BloodGroup", ${d.dateOfBirth ?? '1995-01-01'}::date, ${d.lastDonationAt ?? null},
+          ${d.available ?? true}, 'Quetta', ST_SetSRID(ST_MakePoint(${at.lng}, ${at.lat}), 4326)::geography,
+          ${d.notifyRadiusKm ?? 25}, now())`;
+    }
+  });
+
+  afterAll(async () => {
+    const userIds = Object.values(ids);
+    await prisma.bloodRequest.deleteMany({ where: { requesterId: { in: userIds } } });
+    await prisma.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  const as = (key: string) => ({ Authorization: `Bearer ${tokens[key]}` });
+
+  it('widens the search until it has 3 donors per unit, skipping ineligible and out-of-range donors', async () => {
+    const res = await http.post('/requests').set(as('requester')).send(newRequest).expect(201);
+    requestId = res.body.id;
+    expect(res.body).toMatchObject({
+      bloodGroup: 'B+',
+      status: 'OPEN',
+      unitsNeeded: 1,
+      unitsPledged: 0,
+      matchedDonors: 3,
+      searchRadiusKm: 25,
+      pledges: [],
+    });
+
+    const matched = await prisma.requestMatch.findMany({ where: { requestId }, orderBy: { distanceKm: 'asc' } });
+    expect(matched.map((m) => m.donorId)).toEqual([ids.oNeg2km, ids.bPos7km, ids.oPos20km]);
+    expect(matched[0].distanceKm).toBeCloseTo(2, 0);
+
+    const alerts = await prisma.notification.count({ where: { userId: { in: Object.values(ids) }, type: 'BLOOD_REQUEST' } });
+    expect(alerts).toBe(3);
+  });
+
+  it('shows the request to alerted donors with their distance, and hides it from everyone else', async () => {
+    const nearby = await http.get('/requests/nearby').set(as('oNeg2km')).expect(200);
+    expect(nearby.body).toHaveLength(1);
+    expect(nearby.body[0]).toMatchObject({ id: requestId, distanceKm: 2, myPledge: null, hospitalName: 'Bolan Medical Complex' });
+
+    expect((await http.get('/requests/nearby').set(as('aPos1km')).expect(200)).body).toEqual([]);
+    await http.get(`/requests/${requestId}`).set(as('aPos1km')).expect(404);
+    await http.get(`/requests/${requestId}`).set(as('bPos7km')).expect(200);
+  });
+
+  it('marks the request covered once enough donors pledge, and reopens it if one withdraws', async () => {
+    const going = await http.post(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
+    expect(going.body).toMatchObject({ status: 'COVERED', unitsPledged: 1, myPledge: 'GOING' });
+
+    // Pledging twice changes nothing.
+    await http.post(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
+
+    const late = await http.post(`/requests/${requestId}/pledge`).set(as('bPos7km')).expect(409);
+    expect(late.body.message).toMatch(/already on their way/);
+
+    const withdrawn = await http.delete(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
+    expect(withdrawn.body).toMatchObject({ status: 'OPEN', unitsPledged: 0, myPledge: 'CANCELLED' });
+
+    await http.post(`/requests/${requestId}/pledge`).set(as('bPos7km')).expect(200);
+    const own = await http.get(`/requests/${requestId}`).set(as('requester')).expect(200);
+    expect(own.body).toMatchObject({ status: 'COVERED', unitsPledged: 1 });
+    expect(own.body.pledges).toEqual([{ distanceKm: 7, pledgedAt: expect.any(String) }]);
+    // The requester sees distances only: no donor names, phones or locations.
+    expect(JSON.stringify(own.body)).not.toMatch(/E2E bPos7km|userId|donorId/);
+  });
+
+  it('lets only one of two donors take the last unit when they pledge at the same moment', async () => {
+    const res = await http.post('/requests').set(as('requester')).send({ ...newRequest, urgency: 'URGENT' }).expect(201);
+    const results = await Promise.all([
+      http.post(`/requests/${res.body.id}/pledge`).set(as('oNeg2km')),
+      http.post(`/requests/${res.body.id}/pledge`).set(as('oPos20km')),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await prisma.pledge.count({ where: { requestId: res.body.id, status: 'GOING' } })).toBe(1);
+  });
+
+  it('lets the requester cancel, after which donors no longer see it', async () => {
+    const res = await http.post(`/requests/${requestId}/cancel`).set(as('requester')).expect(200);
+    expect(res.body.status).toBe('CANCELLED');
+    const nearby = await http.get('/requests/nearby').set(as('bPos7km')).expect(200);
+    expect(nearby.body.map((r: { id: string }) => r.id)).not.toContain(requestId);
+    await http.post(`/requests/${requestId}/pledge`).set(as('oPos20km')).expect(409);
+  });
+
+  it('lists the requester’s own requests', async () => {
+    const res = await http.get('/requests/mine').set(as('requester')).expect(200);
+    expect(res.body).toHaveLength(2);
+  });
+
+  it('checks roles and input', async () => {
+    await http.post('/requests').set(as('oNeg2km')).send(newRequest).expect(403);
+    await http.post(`/requests/${requestId}/pledge`).set(as('requester')).expect(403);
+    await http.get('/requests/nearby').expect(401);
+    await http.get(`/requests/${requestId}`).set(as('oNeg2km')).expect(200);
+    await http.get('/requests/not-a-uuid').set(as('requester')).expect(400);
+
+    const bad = await http
+      .post('/requests')
+      .set(as('requester'))
+      .send({ ...newRequest, unitsNeeded: 0, location: { lat: 51.5, lng: -0.12 } })
+      .expect(400);
+    expect(bad.body.message.join(' ')).toMatch(/unitsNeeded/);
+  });
+});

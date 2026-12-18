@@ -4,11 +4,12 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BLOOD_GROUPS } from '@bloodlink/shared';
+import { BloodGroupPicker, ChoiceButtons } from '@/components/choices';
 import { Button, Card, Field, FormError, Input, Select } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import type { LatLng } from '@/components/location-picker';
 import { ApiError } from '@/lib/api';
+import { CITIES } from '@/lib/constants';
 import { useAuth } from '@/lib/auth';
 import type { DonorProfile } from '@/lib/types';
 
@@ -19,7 +20,6 @@ const LocationPicker = dynamic(() => import('@/components/location-picker'), {
 });
 
 const RADII = [5, 10, 25, 50];
-const CITIES = ['Islamabad', 'Rawalpindi', 'Lahore', 'Karachi', 'Peshawar', 'Multan', 'Faisalabad', 'Quetta'];
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function OnboardingPage() {
@@ -149,23 +149,7 @@ function DonorProfileForm() {
 
         <Card className="flex flex-col gap-4">
           <Field label="Blood group" error={fieldErrors.bloodGroup}>
-            <div className="grid grid-cols-4 gap-2">
-              {BLOOD_GROUPS.map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setBloodGroup(g)}
-                  aria-pressed={bloodGroup === g}
-                  className={`rounded-lg border py-2.5 text-base font-bold ${
-                    bloodGroup === g
-                      ? 'border-red-700 bg-red-700 text-white'
-                      : 'border-stone-300 bg-white text-stone-800 hover:border-red-700'
-                  }`}
-                >
-                  {g}
-                </button>
-              ))}
-            </div>
+            <BloodGroupPicker value={bloodGroup} onChange={setBloodGroup} />
           </Field>
 
           <Field label="Date of birth" error={fieldErrors.dateOfBirth} hint="Donors must be 18–60 years old">
@@ -239,21 +223,7 @@ function DonorProfileForm() {
           </div>
 
           <Field label="Alert me about requests within">
-            <div className="grid grid-cols-4 gap-2">
-              {RADII.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRadius(r)}
-                  aria-pressed={radius === r}
-                  className={`rounded-lg border py-2 text-sm font-semibold ${
-                    radius === r ? 'border-red-700 bg-red-50 text-red-800' : 'border-stone-300 bg-white text-stone-700'
-                  }`}
-                >
-                  {r} km
-                </button>
-              ))}
-            </div>
+            <ChoiceButtons options={RADII} value={radius} onChange={setRadius} label={(r) => `${r} km`} />
           </Field>
         </Card>
 
