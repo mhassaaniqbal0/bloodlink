@@ -11,6 +11,7 @@ const row = {
   lng: 73.0498,
   notifyRadiusKm: 10,
   updatedAt: now,
+  phone: '+923001234567',
 };
 
 describe('toView', () => {

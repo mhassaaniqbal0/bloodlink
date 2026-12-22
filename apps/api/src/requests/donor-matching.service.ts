@@ -43,15 +43,25 @@ export interface MatchedDonor {
 export class DonorMatchingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findMatches(q: MatchQuery): Promise<{ radiusKm: number; donors: MatchedDonor[] }> {
+  async findMatches(
+    q: MatchQuery,
+  ): Promise<{ radiusKm: number; donors: MatchedDonor[] }> {
     const groups = compatibleDonorGroups(q.bloodGroup).map(toDbBloodGroup);
     const target = targetDonorCount(q.unitsNeeded);
-    const { radiusKm, results } = await findWithWideningRadius(target, (r) => this.within(q, groups, r));
+    const { radiusKm, results } = await findWithWideningRadius(target, (r) =>
+      this.within(q, groups, r),
+    );
     return { radiusKm, donors: results };
   }
 
-  private async within(q: MatchQuery, groups: string[], radiusKm: number): Promise<MatchedDonor[]> {
-    const rows = await this.prisma.$queryRaw<{ userId: string; distanceKm: number }[]>`
+  private async within(
+    q: MatchQuery,
+    groups: string[],
+    radiusKm: number,
+  ): Promise<MatchedDonor[]> {
+    const rows = await this.prisma.$queryRaw<
+      { userId: string; distanceKm: number }[]
+    >`
       WITH here AS (SELECT ST_SetSRID(ST_MakePoint(${q.location.lng}, ${q.location.lat}), 4326)::geography AS point)
       SELECT d."userId", ST_Distance(d."location", here.point) / 1000 AS "distanceKm"
       FROM "DonorProfile" d, here
@@ -66,6 +76,9 @@ export class DonorMatchingService {
         AND ST_DWithin(d."location", here.point, d."notifyRadiusKm" * 1000)
       ORDER BY "distanceKm"
       LIMIT ${MAX_ALERTED_DONORS}`;
-    return rows.map((r) => ({ userId: r.userId, distanceKm: Number(r.distanceKm) }));
+    return rows.map((r) => ({
+      userId: r.userId,
+      distanceKm: Number(r.distanceKm),
+    }));
   }
 }

@@ -9,7 +9,7 @@ import type { LatLng } from '@/components/location-picker';
 import { RequireAuth } from '@/components/require-auth';
 import { URGENCY_LABEL } from '@/components/request-bits';
 import { Button, Card, Field, FormError, Input, Select } from '@/components/ui';
-import { ApiError } from '@/lib/api';
+import { ApiError, formatPhone } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { CITIES } from '@/lib/constants';
 import type { OwnBloodRequest, Urgency } from '@/lib/types';
@@ -38,6 +38,7 @@ function NewRequestForm() {
   const [unitsNeeded, setUnitsNeeded] = useState(1);
   const [hospitalName, setHospitalName] = useState('');
   const [city, setCity] = useState('Islamabad');
+  const [contactPhone, setContactPhone] = useState(user?.phone ? formatPhone(user.phone) : '');
   const [location, setLocation] = useState<LatLng | null>(null);
   const [urgency, setUrgency] = useState<Urgency>('URGENT');
   const [expiresInHours, setExpiresInHours] = useState(24);
@@ -85,6 +86,7 @@ function NewRequestForm() {
           bloodGroup,
           unitsNeeded,
           hospitalName,
+          contactPhone,
           city,
           location,
           urgency,
@@ -156,6 +158,16 @@ function NewRequestForm() {
             />
           </Field>
 
+          <Field label="Contact number" error={fieldErrors.contactPhone} hint="Shared only with donors who say they are coming">
+            <Input
+              type="tel"
+              required
+              placeholder="0300 1234567"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              invalid={!!fieldErrors.contactPhone}
+            />
+          </Field>
           <Field label="City" error={fieldErrors.city}>
             <Select value={city} onChange={(e) => setCity(e.target.value)}>
               {CITIES.map((c) => (

@@ -57,3 +57,9 @@ export async function apiFetch<T>(path: string, init: RequestInit & { token?: st
   if (!res.ok) throw parseError(res.status, body);
   return body as T;
 }
+
+/** "+923001234567" → "0300 1234567", the way people in Pakistan write it. */
+export function formatPhone(phone: string): string {
+  const local = phone.startsWith('+92') ? `0${phone.slice(3)}` : phone;
+  return /^\d{11}$/.test(local) ? `${local.slice(0, 4)} ${local.slice(4)}` : phone;
+}

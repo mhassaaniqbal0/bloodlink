@@ -25,6 +25,7 @@ export interface DonorProfile {
   city: string;
   location: { lat: number; lng: number };
   notifyRadiusKm: number;
+  phone: string | null;
   updatedAt: string;
   eligibility: {
     eligible: boolean;
@@ -52,17 +53,33 @@ export interface BloodRequest {
   createdAt: string;
 }
 
-/** The requester's view: how many donors were alerted and who is coming (by distance only). */
+export interface Contact {
+  name: string;
+  phone: string | null;
+}
+
+export interface Pledge {
+  id: string;
+  status: 'GOING' | 'DONATED';
+  donor: Contact;
+  distanceKm: number;
+  pledgedAt: string;
+  donatedAt: string | null;
+}
+
+/** The requester's view: how many donors were alerted, and the donors who pledged with their contact details. */
 export interface OwnBloodRequest extends BloodRequest {
   matchedDonors: number;
   searchRadiusKm: number | null;
-  pledges: { distanceKm: number; pledgedAt: string }[];
+  contactPhone: string | null;
+  pledges: Pledge[];
 }
 
-/** An alerted donor's view. */
+/** An alerted donor's view. `contact` is the requester's, shared once the donor pledges. */
 export interface DonorBloodRequest extends BloodRequest {
   distanceKm: number;
-  myPledge: 'GOING' | 'CANCELLED' | null;
+  myPledge: 'GOING' | 'DONATED' | 'CANCELLED' | null;
+  contact: Contact | null;
 }
 
 export const isOwnRequest = (r: BloodRequest): r is OwnBloodRequest => 'pledges' in r;

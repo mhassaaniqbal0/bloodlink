@@ -12,7 +12,7 @@ const password = z
   .max(128, 'Password must be at most 128 characters');
 
 /** Pakistani mobile number: 03XXXXXXXXX or +923XXXXXXXXX (spaces and dashes allowed). Stored as +923XXXXXXXXX. */
-const phone = z
+export const pakistaniPhone = z
   .string()
   .transform((v) => v.replace(/[\s-]/g, ''))
   .pipe(z.string().regex(/^(\+92|0)3\d{9}$/, 'Enter a Pakistani mobile number, e.g. 03001234567'))
@@ -22,7 +22,7 @@ export const signUpSchema = z.strictObject({
   name: z.string().trim().min(2, 'Name is too short').max(80),
   email,
   password,
-  phone: phone.optional(),
+  phone: pakistaniPhone.optional(),
   /** Hospitals and admins are not self-service: they are approved separately. */
   role: z.enum(['DONOR', 'REQUESTER']).default('DONOR'),
 });

@@ -15,6 +15,7 @@ interface DonorRow {
   lng: number;
   notifyRadiusKm: number;
   updatedAt: Date;
+  phone: string | null;
 }
 
 /** A donor's own profile. Includes their exact location: only ever sent to the donor themself. */
@@ -26,6 +27,8 @@ export interface DonorProfileView {
   city: string;
   location: { lat: number; lng: number };
   notifyRadiusKm: number;
+  /** The account's mobile number, shared with a requester only after a pledge. */
+  phone: string | null;
   updatedAt: Date;
   eligibility: { eligible: boolean; reason?: string; eligibleFrom?: string };
 }
@@ -38,17 +41,28 @@ export class DonorsService {
 
   async getMine(userId: string, now = new Date()): Promise<DonorProfileView> {
     const rows = await this.prisma.$queryRaw<DonorRow[]>`
-      SELECT "bloodGroup", "dateOfBirth", "lastDonationAt", "available", "city", "notifyRadiusKm", "updatedAt",
-             ST_Y("location"::geometry) AS "lat", ST_X("location"::geometry) AS "lng"
-      FROM "DonorProfile" WHERE "userId" = ${userId}`;
-    if (rows.length === 0) throw new NotFoundException('You have not set up your donor profile yet');
+      SELECT d."bloodGroup", d."dateOfBirth", d."lastDonationAt", d."available", d."city", d."notifyRadiusKm",
+             d."updatedAt", u."phone",
+             ST_Y(d."location"::geometry) AS "lat", ST_X(d."location"::geometry) AS "lng"
+      FROM "DonorProfile" d JOIN "User" u ON u."id" = d."userId"
+      WHERE d."userId" = ${userId}`;
+    if (rows.length === 0)
+      throw new NotFoundException('You have not set up your donor profile yet');
     return toView(rows[0], now);
   }
 
-  /** Creates or replaces the donor's profile. */
-  async saveMine(userId: string, input: DonorProfileInput): Promise<DonorProfileView> {
+  /** Creates or replaces the donor's profile, and saves their mobile number on the account. */
+  async saveMine(
+    userId: string,
+    input: DonorProfileInput,
+  ): Promise<DonorProfileView> {
     const { lat, lng } = input.location;
-    await this.prisma.$executeRaw`
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { phone: input.phone },
+      }),
+      this.prisma.$executeRaw`
       INSERT INTO "DonorProfile"
         ("userId", "bloodGroup", "dateOfBirth", "lastDonationAt", "available", "city", "location", "notifyRadiusKm", "updatedAt")
       VALUES (${userId}, ${toDbBloodGroup(input.bloodGroup)}::"BloodGroup", ${input.dateOfBirth}::date, ${input.lastDonationAt},
@@ -62,20 +76,32 @@ export class DonorsService {
         "city" = EXCLUDED."city",
         "location" = EXCLUDED."location",
         "notifyRadiusKm" = EXCLUDED."notifyRadiusKm",
-        "updatedAt" = now()`;
+        "updatedAt" = now()`,
+    ]);
     return this.getMine(userId);
   }
 
-  async setAvailability(userId: string, available: boolean): Promise<DonorProfileView> {
-    const { count } = await this.prisma.donorProfile.updateMany({ where: { userId }, data: { available } });
-    if (count === 0) throw new NotFoundException('You have not set up your donor profile yet');
+  async setAvailability(
+    userId: string,
+    available: boolean,
+  ): Promise<DonorProfileView> {
+    const { count } = await this.prisma.donorProfile.updateMany({
+      where: { userId },
+      data: { available },
+    });
+    if (count === 0)
+      throw new NotFoundException('You have not set up your donor profile yet');
     return this.getMine(userId);
   }
 }
 
 export function toView(row: DonorRow, now: Date): DonorProfileView {
   const result = checkEligibility(
-    { dateOfBirth: row.dateOfBirth, lastDonationAt: row.lastDonationAt, available: row.available },
+    {
+      dateOfBirth: row.dateOfBirth,
+      lastDonationAt: row.lastDonationAt,
+      available: row.available,
+    },
     now,
   );
   return {
@@ -86,13 +112,16 @@ export function toView(row: DonorRow, now: Date): DonorProfileView {
     city: row.city,
     location: { lat: Number(row.lat), lng: Number(row.lng) },
     notifyRadiusKm: row.notifyRadiusKm,
+    phone: row.phone,
     updatedAt: row.updatedAt,
     eligibility: result.eligible
       ? { eligible: true }
       : {
           eligible: false,
           reason: result.reason,
-          ...(result.eligibleFrom ? { eligibleFrom: day(result.eligibleFrom) } : {}),
+          ...(result.eligibleFrom
+            ? { eligibleFrom: day(result.eligibleFrom) }
+            : {}),
         },
   };
 }

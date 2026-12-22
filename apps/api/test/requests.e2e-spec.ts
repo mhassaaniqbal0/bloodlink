@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { TokenService } from '@nestjs/authentication';
+import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { RequestExpiryService } from '../src/requests/request-expiry.service.js';
 import { createTestApp } from './app.factory.js';
 
 /**
@@ -12,7 +14,10 @@ import { createTestApp } from './app.factory.js';
 const stamp = Date.now();
 const QUETTA = { lat: 30.1798, lng: 66.975 };
 const KM_LAT = 1 / 111.2; // degrees of latitude per km
-const north = (km: number) => ({ lat: QUETTA.lat + km * KM_LAT, lng: QUETTA.lng });
+const north = (km: number) => ({
+  lat: QUETTA.lat + km * KM_LAT,
+  lng: QUETTA.lng,
+});
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 type Donor = {
@@ -31,7 +36,12 @@ const DONORS: Donor[] = [
   { key: 'bPos7km', bloodGroup: 'B_POS', km: 7 },
   { key: 'oPos20km', bloodGroup: 'O_POS', km: 20, notifyRadiusKm: 25 },
   { key: 'aPos1km', bloodGroup: 'A_POS', km: 1 }, // incompatible
-  { key: 'donatedRecently', bloodGroup: 'B_POS', km: 3, lastDonationAt: daysAgo(30) },
+  {
+    key: 'donatedRecently',
+    bloodGroup: 'B_POS',
+    km: 3,
+    lastDonationAt: daysAgo(30),
+  },
   { key: 'paused', bloodGroup: 'B_POS', km: 4, available: false },
   { key: 'tooOld', bloodGroup: 'B_POS', km: 2, dateOfBirth: '1950-01-01' },
   { key: 'outsideOwnRadius', bloodGroup: 'B_POS', km: 20, notifyRadiusKm: 10 },
@@ -46,7 +56,21 @@ const newRequest = {
   location: QUETTA,
   urgency: 'CRITICAL',
   expiresInHours: 6,
+  contactPhone: '0333 1112233',
 };
+
+/** Waits for the next `request.changed` event on this socket. */
+const nextChange = (socket: Socket) =>
+  new Promise<{ id: string }>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('no request.changed event')),
+      5000,
+    );
+    socket.once('request.changed', (e: { id: string }) => {
+      clearTimeout(timer);
+      resolve(e);
+    });
+  });
 
 describe('Blood requests and matching (e2e)', () => {
   let app: INestApplication;
@@ -55,18 +79,29 @@ describe('Blood requests and matching (e2e)', () => {
   const tokens: Record<string, string> = {};
   const ids: Record<string, string> = {};
   let requestId: string;
+  let secondRequestId: string;
+  let expiringRequestId: string;
 
   async function makeUser(key: string, role: 'DONOR' | 'REQUESTER') {
     const user = await prisma.user.create({
-      data: { name: `E2E ${key}`, email: `e2e-${key}-${stamp}@test.bloodlink`.toLowerCase(), passwordHash: 'unused', role },
+      data: {
+        name: `E2E ${key}`,
+        email: `e2e-${key}-${stamp}@test.bloodlink`.toLowerCase(),
+        passwordHash: 'unused',
+        phone: role === 'DONOR' ? '+923001234567' : null,
+        role,
+      },
     });
     ids[key] = user.id;
-    tokens[key] = (await app.get(TokenService).issue(user.id, { method: 'password' })).accessToken;
+    tokens[key] = (
+      await app.get(TokenService).issue(user.id, { method: 'password' })
+    ).accessToken;
     return user.id;
   }
 
   beforeAll(async () => {
     app = await createTestApp();
+    await app.listen(0); // a real port, for the socket.io tests
     prisma = app.get(PrismaService);
     http = request(app.getHttpServer());
     await makeUser('requester', 'REQUESTER');
@@ -84,8 +119,12 @@ describe('Blood requests and matching (e2e)', () => {
 
   afterAll(async () => {
     const userIds = Object.values(ids);
-    await prisma.bloodRequest.deleteMany({ where: { requesterId: { in: userIds } } });
-    await prisma.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.bloodRequest.deleteMany({
+      where: { requesterId: { in: userIds } },
+    });
+    await prisma.refreshToken.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
@@ -93,7 +132,11 @@ describe('Blood requests and matching (e2e)', () => {
   const as = (key: string) => ({ Authorization: `Bearer ${tokens[key]}` });
 
   it('widens the search until it has 3 donors per unit, skipping ineligible and out-of-range donors', async () => {
-    const res = await http.post('/requests').set(as('requester')).send(newRequest).expect(201);
+    const res = await http
+      .post('/requests')
+      .set(as('requester'))
+      .send(newRequest)
+      .expect(201);
     requestId = res.body.id;
     expect(res.body).toMatchObject({
       bloodGroup: 'B+',
@@ -105,71 +148,283 @@ describe('Blood requests and matching (e2e)', () => {
       pledges: [],
     });
 
-    const matched = await prisma.requestMatch.findMany({ where: { requestId }, orderBy: { distanceKm: 'asc' } });
-    expect(matched.map((m) => m.donorId)).toEqual([ids.oNeg2km, ids.bPos7km, ids.oPos20km]);
+    const matched = await prisma.requestMatch.findMany({
+      where: { requestId },
+      orderBy: { distanceKm: 'asc' },
+    });
+    expect(matched.map((m) => m.donorId)).toEqual([
+      ids.oNeg2km,
+      ids.bPos7km,
+      ids.oPos20km,
+    ]);
     expect(matched[0].distanceKm).toBeCloseTo(2, 0);
 
-    const alerts = await prisma.notification.count({ where: { userId: { in: Object.values(ids) }, type: 'BLOOD_REQUEST' } });
+    const alerts = await prisma.notification.count({
+      where: { userId: { in: Object.values(ids) }, type: 'BLOOD_REQUEST' },
+    });
     expect(alerts).toBe(3);
   });
 
   it('shows the request to alerted donors with their distance, and hides it from everyone else', async () => {
-    const nearby = await http.get('/requests/nearby').set(as('oNeg2km')).expect(200);
+    const nearby = await http
+      .get('/requests/nearby')
+      .set(as('oNeg2km'))
+      .expect(200);
     expect(nearby.body).toHaveLength(1);
-    expect(nearby.body[0]).toMatchObject({ id: requestId, distanceKm: 2, myPledge: null, hospitalName: 'Bolan Medical Complex' });
+    expect(nearby.body[0]).toMatchObject({
+      id: requestId,
+      distanceKm: 2,
+      myPledge: null,
+      hospitalName: 'Bolan Medical Complex',
+    });
 
-    expect((await http.get('/requests/nearby').set(as('aPos1km')).expect(200)).body).toEqual([]);
+    expect(
+      (await http.get('/requests/nearby').set(as('aPos1km')).expect(200)).body,
+    ).toEqual([]);
     await http.get(`/requests/${requestId}`).set(as('aPos1km')).expect(404);
     await http.get(`/requests/${requestId}`).set(as('bPos7km')).expect(200);
   });
 
   it('marks the request covered once enough donors pledge, and reopens it if one withdraws', async () => {
-    const going = await http.post(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
-    expect(going.body).toMatchObject({ status: 'COVERED', unitsPledged: 1, myPledge: 'GOING' });
+    const going = await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('oNeg2km'))
+      .expect(200);
+    expect(going.body).toMatchObject({
+      status: 'COVERED',
+      unitsPledged: 1,
+      myPledge: 'GOING',
+    });
 
     // Pledging twice changes nothing.
-    await http.post(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
+    await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('oNeg2km'))
+      .expect(200);
 
-    const late = await http.post(`/requests/${requestId}/pledge`).set(as('bPos7km')).expect(409);
+    const late = await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('bPos7km'))
+      .expect(409);
     expect(late.body.message).toMatch(/already on their way/);
 
-    const withdrawn = await http.delete(`/requests/${requestId}/pledge`).set(as('oNeg2km')).expect(200);
-    expect(withdrawn.body).toMatchObject({ status: 'OPEN', unitsPledged: 0, myPledge: 'CANCELLED' });
+    const withdrawn = await http
+      .delete(`/requests/${requestId}/pledge`)
+      .set(as('oNeg2km'))
+      .expect(200);
+    expect(withdrawn.body).toMatchObject({
+      status: 'OPEN',
+      unitsPledged: 0,
+      myPledge: 'CANCELLED',
+    });
 
-    await http.post(`/requests/${requestId}/pledge`).set(as('bPos7km')).expect(200);
-    const own = await http.get(`/requests/${requestId}`).set(as('requester')).expect(200);
-    expect(own.body).toMatchObject({ status: 'COVERED', unitsPledged: 1 });
-    expect(own.body.pledges).toEqual([{ distanceKm: 7, pledgedAt: expect.any(String) }]);
-    // The requester sees distances only: no donor names, phones or locations.
-    expect(JSON.stringify(own.body)).not.toMatch(/E2E bPos7km|userId|donorId/);
+    // Before pledging, a donor doesn't see the requester's contact details.
+    const before = await http
+      .get(`/requests/${requestId}`)
+      .set(as('bPos7km'))
+      .expect(200);
+    expect(before.body.contact).toBeNull();
+
+    const pledged = await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('bPos7km'))
+      .expect(200);
+    expect(pledged.body.contact).toEqual({
+      name: 'E2E requester',
+      phone: '+923331112233',
+    });
+  });
+
+  it('shares contact details of pledged donors only with the requester', async () => {
+    const own = await http
+      .get(`/requests/${requestId}`)
+      .set(as('requester'))
+      .expect(200);
+    expect(own.body).toMatchObject({
+      status: 'COVERED',
+      unitsPledged: 1,
+      contactPhone: '+923331112233',
+    });
+    expect(own.body.pledges).toEqual([
+      {
+        id: expect.any(String),
+        status: 'GOING',
+        donor: { name: 'E2E bPos7km', phone: '+923001234567' },
+        distanceKm: 7,
+        pledgedAt: expect.any(String),
+        donatedAt: null,
+      },
+    ]);
+    // Donors who were alerted but are not coming (or withdrew) stay anonymous, and no one's location is shown.
+    expect(JSON.stringify(own.body)).not.toMatch(
+      /oNeg2km|oPos20km|userId|donorId/,
+    );
+  });
+
+  it('pushes live changes to the requester and alerted donors only', async () => {
+    const port = (app.getHttpServer().address() as { port: number }).port;
+    const connect = (key?: string) =>
+      new Promise<Socket>((resolve, reject) => {
+        const socket = io(`http://127.0.0.1:${port}/live`, {
+          auth: key ? { token: tokens[key] } : {},
+          transports: ['websocket'],
+          forceNew: true,
+          reconnection: false,
+        });
+        socket.once('ready', () => resolve(socket));
+        socket.once('disconnect', () => reject(new Error('disconnected')));
+        socket.once('connect_error', reject);
+      });
+
+    // Without a valid token the server closes the connection.
+    await expect(connect()).rejects.toThrow();
+
+    const [requester, alerted, notAlerted] = await Promise.all([
+      connect('requester'),
+      connect('oPos20km'),
+      connect('aPos1km'),
+    ]);
+    try {
+      let strangerHeard = false;
+      notAlerted.on('request.changed', () => (strangerHeard = true));
+
+      const heard = Promise.all([nextChange(requester), nextChange(alerted)]);
+      await http
+        .delete(`/requests/${requestId}/pledge`)
+        .set(as('bPos7km'))
+        .expect(200);
+      expect(await heard).toEqual([{ id: requestId }, { id: requestId }]);
+
+      const heardAgain = nextChange(requester);
+      await http
+        .post(`/requests/${requestId}/pledge`)
+        .set(as('bPos7km'))
+        .expect(200);
+      expect(await heardAgain).toEqual({ id: requestId });
+
+      await new Promise((r) => setTimeout(r, 300));
+      expect(strangerHeard).toBe(false);
+    } finally {
+      for (const s of [requester, alerted, notAlerted]) s.disconnect();
+    }
   });
 
   it('lets only one of two donors take the last unit when they pledge at the same moment', async () => {
-    const res = await http.post('/requests').set(as('requester')).send({ ...newRequest, urgency: 'URGENT' }).expect(201);
+    const res = await http
+      .post('/requests')
+      .set(as('requester'))
+      .send({ ...newRequest, urgency: 'URGENT' })
+      .expect(201);
     const results = await Promise.all([
       http.post(`/requests/${res.body.id}/pledge`).set(as('oNeg2km')),
       http.post(`/requests/${res.body.id}/pledge`).set(as('oPos20km')),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(await prisma.pledge.count({ where: { requestId: res.body.id, status: 'GOING' } })).toBe(1);
+    expect(
+      await prisma.pledge.count({
+        where: { requestId: res.body.id, status: 'GOING' },
+      }),
+    ).toBe(1);
+    secondRequestId = res.body.id;
+  });
+
+  it('records a donation: the request is fulfilled and the donor rests for 90 days', async () => {
+    const own = await http
+      .get(`/requests/${secondRequestId}`)
+      .set(as('requester'))
+      .expect(200);
+    const [pledge] = own.body.pledges;
+    const donorKey = pledge.donor.name.replace('E2E ', '');
+
+    // Only the requester can confirm it.
+    await http
+      .post(`/requests/${secondRequestId}/pledges/${pledge.id}/donated`)
+      .set(as(donorKey))
+      .expect(403);
+
+    const res = await http
+      .post(`/requests/${secondRequestId}/pledges/${pledge.id}/donated`)
+      .set(as('requester'))
+      .expect(200);
+    expect(res.body.status).toBe('FULFILLED');
+    expect(res.body.pledges[0]).toMatchObject({
+      status: 'DONATED',
+      donatedAt: expect.any(String),
+    });
+
+    const profile = await prisma.donorProfile.findUnique({
+      where: { userId: ids[donorKey] },
+    });
+    expect(Date.now() - profile!.lastDonationAt!.getTime()).toBeLessThan(
+      60_000,
+    );
+
+    // A recorded donation can't be withdrawn, and the donor is no longer eligible.
+    await http
+      .delete(`/requests/${secondRequestId}/pledge`)
+      .set(as(donorKey))
+      .expect(409);
+    const fresh = await http
+      .post('/requests')
+      .set(as('requester'))
+      .send(newRequest)
+      .expect(201);
+    const matched = await prisma.requestMatch.findMany({
+      where: { requestId: fresh.body.id },
+    });
+    expect(matched.map((m) => m.donorId)).not.toContain(ids[donorKey]);
+    expiringRequestId = fresh.body.id;
+  });
+
+  it('marks requests past their deadline as expired', async () => {
+    await prisma.bloodRequest.update({
+      where: { id: expiringRequestId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await app.get(RequestExpiryService).expireDue();
+    const stored = await prisma.bloodRequest.findUnique({
+      where: { id: expiringRequestId },
+    });
+    expect(stored!.status).toBe('EXPIRED');
   });
 
   it('lets the requester cancel, after which donors no longer see it', async () => {
-    const res = await http.post(`/requests/${requestId}/cancel`).set(as('requester')).expect(200);
+    const res = await http
+      .post(`/requests/${requestId}/cancel`)
+      .set(as('requester'))
+      .expect(200);
     expect(res.body.status).toBe('CANCELLED');
-    const nearby = await http.get('/requests/nearby').set(as('bPos7km')).expect(200);
-    expect(nearby.body.map((r: { id: string }) => r.id)).not.toContain(requestId);
-    await http.post(`/requests/${requestId}/pledge`).set(as('oPos20km')).expect(409);
+    const nearby = await http
+      .get('/requests/nearby')
+      .set(as('bPos7km'))
+      .expect(200);
+    expect(nearby.body.map((r: { id: string }) => r.id)).not.toContain(
+      requestId,
+    );
+    await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('oPos20km'))
+      .expect(409);
   });
 
   it('lists the requester’s own requests', async () => {
-    const res = await http.get('/requests/mine').set(as('requester')).expect(200);
-    expect(res.body).toHaveLength(2);
+    const res = await http
+      .get('/requests/mine')
+      .set(as('requester'))
+      .expect(200);
+    expect(res.body).toHaveLength(3);
   });
 
   it('checks roles and input', async () => {
-    await http.post('/requests').set(as('oNeg2km')).send(newRequest).expect(403);
-    await http.post(`/requests/${requestId}/pledge`).set(as('requester')).expect(403);
+    await http
+      .post('/requests')
+      .set(as('oNeg2km'))
+      .send(newRequest)
+      .expect(403);
+    await http
+      .post(`/requests/${requestId}/pledge`)
+      .set(as('requester'))
+      .expect(403);
     await http.get('/requests/nearby').expect(401);
     await http.get(`/requests/${requestId}`).set(as('oNeg2km')).expect(200);
     await http.get('/requests/not-a-uuid').set(as('requester')).expect(400);
@@ -177,7 +432,11 @@ describe('Blood requests and matching (e2e)', () => {
     const bad = await http
       .post('/requests')
       .set(as('requester'))
-      .send({ ...newRequest, unitsNeeded: 0, location: { lat: 51.5, lng: -0.12 } })
+      .send({
+        ...newRequest,
+        unitsNeeded: 0,
+        location: { lat: 51.5, lng: -0.12 },
+      })
       .expect(400);
     expect(bad.body.message.join(' ')).toMatch(/unitsNeeded/);
   });

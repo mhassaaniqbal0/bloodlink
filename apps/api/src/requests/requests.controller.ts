@@ -1,9 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { AuthUser } from '../auth/auth-user.js';
 import { RequestPolicy } from './request.policy.js';
-import { createRequestSchema, requestIdSchema, type CreateRequestInput } from './request.schemas.js';
+import {
+  createRequestSchema,
+  pledgeIdSchema,
+  requestIdSchema,
+  type CreateRequestInput,
+} from './request.schemas.js';
 import { RequestsService } from './requests.service.js';
 
 @Controller('requests')
@@ -13,7 +26,10 @@ export class RequestsController {
   /** Post a request; returns it with how many donors were alerted. */
   @Can(RequestPolicy, 'post')
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body({ schema: createRequestSchema }) body: CreateRequestInput) {
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: createRequestSchema }) body: CreateRequestInput,
+  ) {
     return this.requests.create(user, body);
   }
 
@@ -34,27 +50,51 @@ export class RequestsController {
   /** One request, for its requester or a donor alerted for it (404 for anyone else). */
   @Can.Anyone()
   @Get(':id')
-  get(@CurrentUser() user: AuthUser, @Param('id', { schema: requestIdSchema }) id: string) {
+  get(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: requestIdSchema }) id: string,
+  ) {
     return this.requests.getForUser(user, id);
   }
 
   @Can(RequestPolicy, 'respond')
   @Post(':id/pledge')
   @HttpCode(200)
-  pledge(@CurrentUser() user: AuthUser, @Param('id', { schema: requestIdSchema }) id: string) {
+  pledge(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: requestIdSchema }) id: string,
+  ) {
     return this.requests.pledge(user, id);
   }
 
   @Can(RequestPolicy, 'respond')
   @Delete(':id/pledge')
-  withdraw(@CurrentUser() user: AuthUser, @Param('id', { schema: requestIdSchema }) id: string) {
+  withdraw(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: requestIdSchema }) id: string,
+  ) {
     return this.requests.withdraw(user, id);
+  }
+
+  /** The requester confirms this donor gave blood. */
+  @Can(RequestPolicy, 'post')
+  @Post(':id/pledges/:pledgeId/donated')
+  @HttpCode(200)
+  markDonated(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: requestIdSchema }) id: string,
+    @Param('pledgeId', { schema: pledgeIdSchema }) pledgeId: string,
+  ) {
+    return this.requests.markDonated(user, id, pledgeId);
   }
 
   @Can(RequestPolicy, 'post')
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() user: AuthUser, @Param('id', { schema: requestIdSchema }) id: string) {
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: requestIdSchema }) id: string,
+  ) {
     return this.requests.cancel(user, id);
   }
 }
