@@ -10,6 +10,7 @@ const valid = {
   bloodGroup: 'B+',
   dateOfBirth: yearsAgo(25),
   city: 'Islamabad',
+  phone: '0300 1234567',
   location: { lat: 33.7077, lng: 73.0498 },
 };
 
@@ -41,5 +42,13 @@ describe('donorProfileSchema', () => {
   it('only allows the listed alert radii', () => {
     expect(donorProfileSchema.safeParse({ ...valid, notifyRadiusKm: 25 }).success).toBe(true);
     expect(donorProfileSchema.safeParse({ ...valid, notifyRadiusKm: 7 }).success).toBe(false);
+  });
+});
+
+describe('donorProfileSchema phone', () => {
+  it('requires a Pakistani mobile number, so requesters can reach donors who pledge', () => {
+    const { phone: _phone, ...withoutPhone } = valid;
+    expect(donorProfileSchema.safeParse(withoutPhone).success).toBe(false);
+    expect(donorProfileSchema.safeParse({ ...valid, phone: '12345' }).success).toBe(false);
   });
 });

@@ -102,6 +102,8 @@ model BloodRequest {
   urgency        Urgency                               @default(URGENT)
   status         RequestStatus                         @default(OPEN)
   note           String?
+  /// Shared only with donors who pledge. Older requests may not have one.
+  contactPhone   String?
   /// How many donors were alerted when the request was created, and how far the search had to go.
   matchedDonors  Int                                   @default(0)
   searchRadiusKm Int?
@@ -124,6 +126,8 @@ model Pledge {
   donorId   String
   donor     DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
   status    PledgeStatus @default(GOING)
+  /// Set when the requester confirms the donor gave blood.
+  donatedAt DateTime?
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 

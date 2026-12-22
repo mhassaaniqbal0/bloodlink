@@ -33,6 +33,8 @@ interface AuthContextValue {
   logIn(email: string, password: string): Promise<User>;
   signUp(input: { name: string; email: string; password: string; phone?: string; role: 'DONOR' | 'REQUESTER' }): Promise<User>;
   logOut(): Promise<void>;
+  /** An access token valid for at least another minute (for the live connection), or null when signed out. */
+  getAccessToken(): Promise<string | null>;
   /** Calls the API as the signed-in user, refreshing the access token once if it has expired. */
   authFetch<T>(path: string, init?: RequestInit): Promise<T>;
 }
@@ -43,11 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [user, setUser] = useState<User | null>(null);
   const accessToken = useRef<string | null>(null);
+  const accessExpiresAt = useRef(0);
   // One refresh at a time: two parallel refreshes with the same token would look like token theft.
   const refreshing = useRef<Promise<string | null> | null>(null);
 
   const accept = useCallback((session: Session) => {
     accessToken.current = session.accessToken;
+    accessExpiresAt.current = Date.now() + session.expiresIn * 1000;
     localStorage.setItem(REFRESH_KEY, session.refreshToken);
     setUser(session.user);
     setStatus('signed-in');
@@ -72,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ refreshToken }),
         });
         accessToken.current = pair.accessToken;
+        accessExpiresAt.current = Date.now() + pair.expiresIn * 1000;
         localStorage.setItem(REFRESH_KEY, pair.refreshToken);
         return pair.accessToken;
       } catch (err) {
@@ -83,6 +88,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return refreshing.current;
   }, [clear]);
+
+  const getAccessToken = useCallback(async () => {
+    if (accessToken.current && accessExpiresAt.current - Date.now() > 60_000) return accessToken.current;
+    return refresh();
+  }, [refresh]);
 
   const authFetch = useCallback(
     async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -126,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       user,
       authFetch,
+      getAccessToken,
       async logIn(email, password) {
         const session = await apiFetch<Session>('/auth/login', {
           method: 'POST',
@@ -145,7 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [status, user, authFetch, accept, clear],
+    [status, user, authFetch, getAccessToken, accept, clear],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

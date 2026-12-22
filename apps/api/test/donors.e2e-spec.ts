@@ -16,6 +16,7 @@ const profile = {
   city: 'Rawalpindi',
   location: { lat: 33.6007, lng: 73.0679 },
   notifyRadiusKm: 25,
+  phone: '0312 3456789',
 };
 
 describe('Donor profile (e2e)', () => {
@@ -54,6 +55,7 @@ describe('Donor profile (e2e)', () => {
       dateOfBirth: '1999-06-01',
       city: 'Rawalpindi',
       notifyRadiusKm: 25,
+      phone: '+923123456789',
       available: true,
       eligibility: { eligible: true },
     });

@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, FormError } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useRequestChanges } from '@/lib/live';
 import { PledgeProgress, StatusBadge, timeAgo, timeLeft, UrgencyBadge } from '@/components/request-bits';
 import type { BloodRequest, DonorBloodRequest, DonorProfile } from '@/lib/types';
 
@@ -158,11 +159,15 @@ function NearbyRequests() {
   const [requests, setRequests] = useState<DonorBloodRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     authFetch<DonorBloodRequest[]>('/requests/nearby')
       .then(setRequests)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load requests.'));
   }, [authFetch]);
+
+  useEffect(load, [load]);
+  // New alerts and pledge counts appear without a reload.
+  useRequestChanges(load);
 
   return (
     <section>
@@ -217,11 +222,14 @@ function RequesterPanel() {
   const [requests, setRequests] = useState<BloodRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     authFetch<BloodRequest[]>('/requests/mine')
       .then(setRequests)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your requests.'));
   }, [authFetch]);
+
+  useEffect(load, [load]);
+  useRequestChanges(load);
 
   return (
     <div className="mt-6 flex flex-col gap-4">

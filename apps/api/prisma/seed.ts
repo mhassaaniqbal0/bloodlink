@@ -38,12 +38,12 @@ function nearby(lat: number, lng: number, maxKm: number) {
 }
 
 async function createDonor(opts: {
-  name: string; email: string; passwordHash: string; role: Role;
+  name: string; email: string; passwordHash: string; role: Role; phone: string;
   bloodGroup: BloodGroup; dateOfBirth: Date; lastDonationAt: Date | null;
   city: string; lat: number; lng: number;
 }) {
   const user = await prisma.user.create({
-    data: { name: opts.name, email: opts.email, passwordHash: opts.passwordHash, role: opts.role, verifiedAt: new Date() },
+    data: { name: opts.name, email: opts.email, passwordHash: opts.passwordHash, phone: opts.phone, role: opts.role, verifiedAt: new Date() },
   });
   // `location` is a PostGIS column Prisma can't write directly, so use raw SQL.
   await prisma.$executeRaw`
@@ -66,12 +66,15 @@ async function main() {
 
   // Demo accounts shown on the login page.
   await createDonor({
-    name: 'Demo Donor', email: 'donor@demo.bloodlink', passwordHash, role: 'DONOR',
+    name: 'Demo Donor', email: 'donor@demo.bloodlink', passwordHash, role: 'DONOR', phone: '+923001234567',
     bloodGroup: 'O_NEG', dateOfBirth: new Date('1998-03-14'), lastDonationAt: null,
     city: 'Islamabad', lat: 33.7077, lng: 73.0498, // F-7
   });
   await prisma.user.create({
-    data: { name: 'Demo Requester', email: 'requester@demo.bloodlink', passwordHash, role: 'REQUESTER', verifiedAt: new Date() },
+    data: {
+      name: 'Demo Requester', email: 'requester@demo.bloodlink', passwordHash, role: 'REQUESTER',
+      phone: '+923111234567', verifiedAt: new Date(),
+    },
   });
 
   // 80 fake donors.
@@ -85,6 +88,8 @@ async function main() {
       name: `Test Donor ${i}`,
       email: `donor${i}@seed.bloodlink`,
       passwordHash,
+      // Made-up test numbers: the seed is for local and demo data only.
+      phone: `+92300000${String(i).padStart(4, '0')}`,
       role: 'DONOR',
       bloodGroup: pickGroup(),
       dateOfBirth: new Date(today - age * 365.25 * 86_400_000),

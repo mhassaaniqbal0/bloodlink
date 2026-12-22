@@ -8,7 +8,7 @@ import { BloodGroupPicker, ChoiceButtons } from '@/components/choices';
 import { Button, Card, Field, FormError, Input, Select } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import type { LatLng } from '@/components/location-picker';
-import { ApiError } from '@/lib/api';
+import { ApiError, formatPhone } from '@/lib/api';
 import { CITIES } from '@/lib/constants';
 import { useAuth } from '@/lib/auth';
 import type { DonorProfile } from '@/lib/types';
@@ -40,6 +40,7 @@ function DonorProfileForm() {
   const [neverDonated, setNeverDonated] = useState(true);
   const [lastDonationAt, setLastDonationAt] = useState('');
   const [city, setCity] = useState('Islamabad');
+  const [phone, setPhone] = useState(user?.phone ? formatPhone(user.phone) : '');
   const [location, setLocation] = useState<LatLng | null>(null);
   const [radius, setRadius] = useState(10);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +58,7 @@ function DonorProfileForm() {
         setNeverDonated(!p.lastDonationAt);
         setLastDonationAt(p.lastDonationAt ?? '');
         setCity(p.city);
+        if (p.phone) setPhone(formatPhone(p.phone));
         setLocation(p.location);
         setRadius(p.notifyRadiusKm);
       })
@@ -119,6 +121,7 @@ function DonorProfileForm() {
           dateOfBirth,
           lastDonationAt: neverDonated ? null : lastDonationAt,
           city,
+          phone,
           location,
           notifyRadiusKm: radius,
         }),
@@ -188,6 +191,16 @@ function DonorProfileForm() {
         </Card>
 
         <Card className="flex flex-col gap-4">
+          <Field label="Mobile number" error={fieldErrors.phone} hint="Shared only with a requester after you tap “I’m going”">
+            <Input
+              type="tel"
+              required
+              placeholder="0300 1234567"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              invalid={!!fieldErrors.phone}
+            />
+          </Field>
           <Field label="City" error={fieldErrors.city}>
             <Select value={city} onChange={(e) => setCity(e.target.value)}>
               {CITIES.map((c) => (

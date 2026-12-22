@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ageOn, BLOOD_GROUPS, MAX_DONOR_AGE, MIN_DONOR_AGE } from '@bloodlink/shared';
+import { pakistaniPhone } from '../auth/auth.schemas.js';
 
 /** Rough bounding box of Pakistan: keeps obviously wrong map pins out. */
 export const PAKISTAN_BOUNDS = { minLat: 23.5, maxLat: 37.1, minLng: 60.8, maxLng: 77.9 } as const;
@@ -15,6 +16,8 @@ export const donorProfileSchema = z
     dateOfBirth: isoDate,
     lastDonationAt: isoDate.nullable().default(null),
     city: z.string().trim().min(2, 'Enter your city').max(60),
+    /** Shared with a requester only after the donor pledges to their request. */
+    phone: pakistaniPhone,
     location: z.strictObject({
       lat: z.number().min(PAKISTAN_BOUNDS.minLat).max(PAKISTAN_BOUNDS.maxLat),
       lng: z.number().min(PAKISTAN_BOUNDS.minLng).max(PAKISTAN_BOUNDS.maxLng),
