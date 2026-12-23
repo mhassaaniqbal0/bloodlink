@@ -33,6 +33,18 @@ export class AlertsService {
    * matched but not alerted. Returns how many were alerted.
    */
   async requestPosted(requestId: string): Promise<number> {
+    return this.alertDonors(requestId);
+  }
+
+  /** The same, for donors matched after the request was posted. Only they are alerted. */
+  async donorsJoined(requestId: string, donorIds: string[]): Promise<number> {
+    return this.alertDonors(requestId, donorIds);
+  }
+
+  private async alertDonors(
+    requestId: string,
+    joined?: string[],
+  ): Promise<number> {
     try {
       const request = await this.prisma.bloodRequest.findUnique({
         where: { id: requestId },
@@ -43,6 +55,7 @@ export class AlertsService {
           urgency: true,
           expiresAt: true,
           matches: {
+            where: joined ? { donorId: { in: joined } } : undefined,
             select: {
               distanceKm: true,
               donor: {
@@ -54,7 +67,16 @@ export class AlertsService {
           },
         },
       });
-      if (!request || request.matches.length === 0) return 0;
+      if (!request) return 0;
+      if (request.matches.length === 0) {
+        // Nobody to alert yet is still a recorded round: donors who join later are counted from here.
+        if (!joined)
+          await this.prisma.bloodRequest.update({
+            where: { id: requestId },
+            data: { alertsSentAt: new Date() },
+          });
+        return 0;
+      }
 
       const alerts = request.matches.map((m) => ({
         user: m.donor.user,
@@ -90,10 +112,15 @@ export class AlertsService {
           where: { requestId, donorId: { in: reached } },
           data: { alertedAt: now },
         }),
-        this.prisma.bloodRequest.update({
-          where: { id: requestId },
-          data: { alertsSentAt: now },
-        }),
+        // Null after the first round means it wasn't recorded, so later rounds leave it alone.
+        ...(joined
+          ? []
+          : [
+              this.prisma.bloodRequest.update({
+                where: { id: requestId },
+                data: { alertsSentAt: now },
+              }),
+            ]),
       ]);
       return reached.length;
     } catch (err) {

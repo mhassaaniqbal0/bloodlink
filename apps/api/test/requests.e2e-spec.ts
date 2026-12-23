@@ -6,6 +6,7 @@ import { AlertsService } from '../src/alerts/alerts.service.js';
 import { EmailService } from '../src/alerts/email.service.js';
 import { PushService } from '../src/alerts/push.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { LateDonorsService } from '../src/requests/late-donors.service.js';
 import { RequestExpiryService } from '../src/requests/request-expiry.service.js';
 import { createTestApp } from './app.factory.js';
 
@@ -549,6 +550,138 @@ describe('Blood requests and matching (e2e)', () => {
     // Still only the owner's to manage.
     await http.post(`/requests/${id}/cancel`).set(as('requester')).expect(403);
     await http.post(`/requests/${id}/cancel`).set(as('oNeg2km')).expect(200);
+  });
+
+  describe('donors who become available after a request was posted', () => {
+    const profile = {
+      bloodGroup: 'B+',
+      dateOfBirth: '1998-01-01',
+      lastDonationAt: null,
+      city: 'Quetta',
+      location: north(3),
+      notifyRadiusKm: 10,
+      phone: '0300 1234567',
+    };
+    let id: string;
+    const nearbyIds = async (key: string) =>
+      (await http.get('/requests/nearby').set(as(key)).expect(200)).body.map(
+        (r: { id: string }) => r.id,
+      );
+    const alertCount = (key: string) =>
+      prisma.notification.count({
+        where: {
+          userId: ids[key],
+          payload: { path: ['requestId'], equals: id },
+        },
+      });
+
+    beforeAll(async () => {
+      await makeUser('late', 'DONOR');
+      await makeUser('lateWrongGroup', 'DONOR');
+      await makeUser('lateFar', 'DONOR');
+      await makeUser('rested', 'DONOR');
+      // Posted by another account: 'requester' is close to its daily limit.
+      await makeUser('requester2', 'REQUESTER');
+      const res = await http
+        .post('/requests')
+        .set(as('requester2'))
+        .send({ ...newRequest, unitsNeeded: 3 })
+        .expect(201);
+      id = res.body.id;
+    });
+
+    it('matches a new donor to the open request, once', async () => {
+      const joined = vi.spyOn(app.get(AlertsService), 'donorsJoined');
+      const before = await prisma.bloodRequest.findUnique({ where: { id } });
+      await http.put('/donors/me').set(as('late')).send(profile).expect(200);
+
+      expect(await nearbyIds('late')).toContain(id);
+      expect(joined).toHaveBeenCalledWith(id, [ids.late]);
+      const own = await http
+        .get(`/requests/${id}`)
+        .set(as('requester2'))
+        .expect(200);
+      expect(own.body.matchedDonors).toBe(before!.matchedDonors + 1);
+
+      // Saving again, or pausing and resuming, doesn't alert them again.
+      joined.mockClear();
+      await http.put('/donors/me').set(as('late')).send(profile).expect(200);
+      for (const available of [false, true])
+        await http
+          .patch('/donors/me/availability')
+          .set(as('late'))
+          .send({ available })
+          .expect(200);
+      expect(joined).not.toHaveBeenCalled();
+      expect(await alertCount('late')).toBe(1);
+      joined.mockRestore();
+    });
+
+    it('leaves out donors with the wrong group or outside their own alert distance', async () => {
+      await http
+        .put('/donors/me')
+        .set(as('lateWrongGroup'))
+        .send({ ...profile, bloodGroup: 'A+' })
+        .expect(200);
+      await http
+        .put('/donors/me')
+        .set(as('lateFar'))
+        .send({ ...profile, location: north(20) })
+        .expect(200);
+      expect(await nearbyIds('lateWrongGroup')).not.toContain(id);
+      expect(await nearbyIds('lateFar')).not.toContain(id);
+    });
+
+    it('adds a donor whose 90 days have ended when it searches again', async () => {
+      await http
+        .put('/donors/me')
+        .set(as('rested'))
+        .send({
+          ...profile,
+          lastDonationAt: daysAgo(30).toISOString().slice(0, 10),
+        })
+        .expect(200);
+      expect(await nearbyIds('rested')).not.toContain(id);
+
+      await prisma.donorProfile.update({
+        where: { userId: ids.rested },
+        data: { lastDonationAt: daysAgo(91) },
+      });
+      const service = app.get(LateDonorsService);
+      expect(await service.topUp(id)).toBeGreaterThanOrEqual(1);
+      expect(await nearbyIds('rested')).toContain(id);
+      expect(await service.topUp(id)).toBe(0);
+      expect(await alertCount('rested')).toBe(1);
+    });
+
+    it('counts alerts from zero when nobody matched at first', async () => {
+      const res = await http
+        .post('/requests')
+        .set(as('requester2'))
+        // Kharan desert: no donors for 25 km.
+        .send({ ...newRequest, location: { lat: 28.0, lng: 64.0 } })
+        .expect(201);
+      expect(res.body.matchedDonors).toBe(0);
+      await app.get(AlertsService).requestPosted(res.body.id);
+      const own = await http
+        .get(`/requests/${res.body.id}`)
+        .set(as('requester2'))
+        .expect(200);
+      expect(own.body.alertedDonors).toBe(0);
+    });
+
+    it('does not add donors to a request that is closed', async () => {
+      await http
+        .post(`/requests/${id}/cancel`)
+        .set(as('requester2'))
+        .expect(200);
+      await prisma.requestMatch.deleteMany({
+        where: { requestId: id, donorId: ids.late },
+      });
+      expect(await app.get(LateDonorsService).topUp(id)).toBe(0);
+      await http.put('/donors/me').set(as('late')).send(profile).expect(200);
+      expect(await nearbyIds('late')).not.toContain(id);
+    });
   });
 
   it('checks roles and input', async () => {

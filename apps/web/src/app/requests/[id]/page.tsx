@@ -222,7 +222,7 @@ function RequesterView({
         ) : (
           <p className="mt-1 text-stone-600">
             No eligible donors with a matching blood group are registered within 25 km yet. Share BloodLink with
-            family and friends so more donors can be reached.
+            family and friends. While this request is open, we keep checking for new donors.
           </p>
         )}
 
