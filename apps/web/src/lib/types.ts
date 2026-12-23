@@ -67,9 +67,12 @@ export interface Pledge {
   donatedAt: string | null;
 }
 
-/** The requester's view: how many donors were alerted, and the donors who pledged with their contact details. */
+/** The requester's view: how many donors matched and were alerted, and the donors who pledged with their contact details. */
 export interface OwnBloodRequest extends BloodRequest {
   matchedDonors: number;
+  /** Matched donors who were really sent an alert. Null while alerts are being sent, or on older requests. */
+  alertedDonors: number | null;
+  farthestDonorKm: number | null;
   searchRadiusKm: number | null;
   contactPhone: string | null;
   pledges: Pledge[];

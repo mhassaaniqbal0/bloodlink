@@ -177,10 +177,26 @@ describe('Blood requests and matching (e2e)', () => {
   it('alerts matched donors by push and email, without the patient’s name', async () => {
     const push = vi
       .spyOn(app.get(PushService), 'sendToUsers')
-      .mockResolvedValue(0);
-    const email = vi.spyOn(app.get(EmailService), 'send').mockResolvedValue(0);
+      .mockResolvedValue(new Set([ids.oNeg2km]));
+    const email = vi
+      .spyOn(app.get(EmailService), 'send')
+      .mockResolvedValue(
+        new Set([`e2e-bPos7km-${stamp}@test.bloodlink`.toLowerCase()]),
+      );
     try {
-      await app.get(AlertsService).requestPosted(requestId);
+      const view = async () =>
+        (
+          await http
+            .get(`/requests/${requestId}`)
+            .set(as('requester'))
+            .expect(200)
+        ).body;
+
+      // One donor by push and one by email, out of three matched.
+      expect(await app.get(AlertsService).requestPosted(requestId)).toBe(2);
+      const own = await view();
+      expect(own).toMatchObject({ matchedDonors: 3, alertedDonors: 2 });
+      expect(own.farthestDonorKm).toBeCloseTo(20, 0);
 
       const pushed = push.mock.calls[0][0];
       expect(pushed.map((p) => p.userId)).toEqual([
@@ -219,6 +235,36 @@ describe('Blood requests and matching (e2e)', () => {
     } finally {
       push.mockRestore();
       email.mockRestore();
+    }
+  });
+
+  it('says nobody was alerted when the matched donors have alerts off', async () => {
+    const res = await http
+      .post('/requests')
+      .set(as('requester'))
+      .send(newRequest)
+      .expect(201);
+    const id = res.body.id as string;
+    try {
+      // Test donors have no device and are never emailed. Sending runs after the response.
+      await vi.waitFor(
+        async () => {
+          const own = await http
+            .get(`/requests/${id}`)
+            .set(as('requester'))
+            .expect(200);
+          expect(own.body).toMatchObject({
+            matchedDonors: 3,
+            alertedDonors: 0,
+          });
+        },
+        { timeout: 10_000, interval: 500 },
+      );
+    } finally {
+      await prisma.notification.deleteMany({
+        where: { payload: { path: ['requestId'], equals: id } },
+      });
+      await prisma.bloodRequest.delete({ where: { id } });
     }
   });
 

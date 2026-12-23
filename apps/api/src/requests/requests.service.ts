@@ -47,6 +47,7 @@ interface RequestRow {
   contactPhone: string | null;
   matchedDonors: number;
   searchRadiusKm: number | null;
+  alertsSentAt: Date | null;
   expiresAt: Date;
   createdAt: Date;
   pledged: number;
@@ -75,9 +76,13 @@ export interface Contact {
   phone: string | null;
 }
 
-/** What the requester sees: who was alerted, and the donors who pledged with their contact details. */
+/** What the requester sees: how many donors matched and were alerted, and the donors who pledged with their contact details. */
 export interface OwnRequestView extends RequestView {
   matchedDonors: number;
+  /** Matched donors who were really sent a push or an email. Null while alerts are being sent, or if it wasn't recorded. */
+  alertedDonors: number | null;
+  /** Distance to the farthest matched donor. */
+  farthestDonorKm: number | null;
   searchRadiusKm: number | null;
   contactPhone: string | null;
   pledges: {
@@ -201,7 +206,9 @@ export class RequestsService {
 
     await this.announce(id);
     // Push and email can take a few seconds; the requester shouldn't wait for them.
-    void this.alerts.requestPosted(id);
+    void this.alerts
+      .requestPosted(id)
+      .then(() => this.live.requestChanged(id, [user.id]));
     return this.getOwn(user, id, now);
   }
 
@@ -478,6 +485,12 @@ export class RequestsService {
     if (!row) throw new NotFoundException('Request not found');
     if (row.requesterId !== user.id && user.role !== 'ADMIN')
       throw new ForbiddenException();
+    const matches = await this.prisma.requestMatch.aggregate({
+      where: { requestId: id },
+      _count: { alertedAt: true },
+      _max: { distanceKm: true },
+    });
+    const farthest = matches._max.distanceKm;
     const pledges = await this.prisma.pledge.findMany({
       where: { requestId: id, status: { in: COUNTED } },
       orderBy: { createdAt: 'asc' },
@@ -497,6 +510,8 @@ export class RequestsService {
     return {
       ...toRequestView(row, now),
       matchedDonors: row.matchedDonors,
+      alertedDonors: row.alertsSentAt ? matches._count.alertedAt : null,
+      farthestDonorKm: farthest === null ? null : round1(farthest),
       searchRadiusKm: row.searchRadiusKm,
       contactPhone: row.contactPhone,
       pledges: pledges.map((p) => ({
@@ -547,8 +562,8 @@ export class RequestsService {
     return this.prisma.$queryRaw<RequestRow[]>`
       SELECT r."id", r."requesterId", u."name" AS "requesterName", r."patientName", r."bloodGroup", r."unitsNeeded",
              r."hospitalName", r."city", ST_Y(r."location"::geometry) AS "lat", ST_X(r."location"::geometry) AS "lng",
-             r."urgency", r."status", r."note", r."contactPhone", r."matchedDonors", r."searchRadiusKm", r."expiresAt",
-             r."createdAt",
+             r."urgency", r."status", r."note", r."contactPhone", r."matchedDonors", r."searchRadiusKm", r."alertsSentAt",
+             r."expiresAt", r."createdAt",
              (SELECT count(*)::int FROM "Pledge" p
                WHERE p."requestId" = r."id" AND p."status" IN ('GOING', 'DONATED')) AS "pledged"
       FROM "BloodRequest" r JOIN "User" u ON u."id" = r."requesterId"

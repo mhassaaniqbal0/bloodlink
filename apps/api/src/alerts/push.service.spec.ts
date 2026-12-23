@@ -65,7 +65,9 @@ describe('PushService', () => {
   it('is switched off without VAPID keys', async () => {
     const service = new PushService(prisma, config({}));
     expect(service.publicKey).toBeNull();
-    expect(await service.sendToUsers([{ userId: 'u1', message }])).toBe(0);
+    expect((await service.sendToUsers([{ userId: 'u1', message }])).size).toBe(
+      0,
+    );
     expect(findMany).not.toHaveBeenCalled();
   });
 
@@ -75,11 +77,12 @@ describe('PushService', () => {
       .mockRejectedValueOnce(new WebPushError(410))
       .mockRejectedValueOnce(new WebPushError(500));
     const service = new PushService(prisma, config(keys));
-    const delivered = await service.sendToUsers([
+    const reached = await service.sendToUsers([
       { userId: 'u1', message },
       { userId: 'u2', message: { ...message, title: 'other' } },
     ]);
-    expect(delivered).toBe(1);
+    // u1 has one working device out of two; u2's only device failed.
+    expect([...reached]).toEqual(['u1']);
     expect(sendNotification).toHaveBeenCalledTimes(3);
     expect(JSON.parse(sendNotification.mock.calls[2][1])).toMatchObject({
       title: 'other',

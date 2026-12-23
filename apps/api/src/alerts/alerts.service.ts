@@ -27,10 +27,12 @@ export class AlertsService {
     this.webOrigin = config.get('WEB_ORIGIN', { infer: true });
   }
 
-  /** Alerts every donor matched to a new request. */
-  async requestPosted(
-    requestId: string,
-  ): Promise<{ push: number; email: number }> {
+  /**
+   * Alerts every donor matched to a new request, and records which of them were
+   * really sent one. A donor with alerts off on every device, and no email, is
+   * matched but not alerted. Returns how many were alerted.
+   */
+  async requestPosted(requestId: string): Promise<number> {
     try {
       const request = await this.prisma.bloodRequest.findUnique({
         where: { id: requestId },
@@ -52,8 +54,7 @@ export class AlertsService {
           },
         },
       });
-      if (!request || request.matches.length === 0)
-        return { push: 0, email: 0 };
+      if (!request || request.matches.length === 0) return 0;
 
       const alerts = request.matches.map((m) => ({
         user: m.donor.user,
@@ -67,7 +68,7 @@ export class AlertsService {
           expiresAt: request.expiresAt,
         },
       }));
-      const [push, email] = await Promise.all([
+      const [pushed, emailed] = await Promise.all([
         this.push.sendToUsers(
           alerts.map((a) => ({
             userId: a.user.id,
@@ -80,17 +81,31 @@ export class AlertsService {
           ),
         ),
       ]);
-      return { push, email };
+      const reached = alerts
+        .filter((a) => pushed.has(a.user.id) || emailed.has(a.user.email))
+        .map((a) => a.user.id);
+      const now = new Date();
+      await this.prisma.$transaction([
+        this.prisma.requestMatch.updateMany({
+          where: { requestId, donorId: { in: reached } },
+          data: { alertedAt: now },
+        }),
+        this.prisma.bloodRequest.update({
+          where: { id: requestId },
+          data: { alertsSentAt: now },
+        }),
+      ]);
+      return reached.length;
     } catch (err) {
       this.logger.error(
         `Could not send alerts for request ${requestId}: ${String(err)}`,
       );
-      return { push: 0, email: 0 };
+      return 0;
     }
   }
 
   /** Tells the requester that a donor pledged. Push only: the requester is usually watching the page. */
-  async donorPledged(requestId: string, donorId: string): Promise<number> {
+  async donorPledged(requestId: string, donorId: string): Promise<void> {
     try {
       const [request, donor, pledged] = await Promise.all([
         this.prisma.bloodRequest.findUnique({
@@ -105,8 +120,8 @@ export class AlertsService {
           where: { requestId, status: { in: ['GOING', 'DONATED'] } },
         }),
       ]);
-      if (!request || !donor) return 0;
-      return await this.push.sendToUsers([
+      if (!request || !donor) return;
+      await this.push.sendToUsers([
         {
           userId: request.requesterId,
           message: pledgePush(
@@ -121,7 +136,6 @@ export class AlertsService {
       this.logger.error(
         `Could not send the pledge alert for request ${requestId}: ${String(err)}`,
       );
-      return 0;
     }
   }
 }

@@ -130,7 +130,7 @@ function NewRequestForm() {
             <BloodGroupPicker value={bloodGroup} onChange={setBloodGroup} />
           </Field>
 
-          <Field label="Units needed" error={fieldErrors.unitsNeeded} hint="We alert about 3 donors for each unit">
+          <Field label="Units needed" error={fieldErrors.unitsNeeded} hint="We look for about 3 donors for each unit">
             <Input
               type="number"
               required

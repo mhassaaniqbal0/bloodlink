@@ -25,7 +25,7 @@ describe('EmailService', () => {
       config({ EMAIL_FROM: 'BloodLink <a@b.c>' }),
     );
     expect(service.enabled).toBe(false);
-    expect(await service.send([mail('ali@example.com')])).toBe(0);
+    expect((await service.send([mail('ali@example.com')])).size).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -43,7 +43,7 @@ describe('EmailService', () => {
       mail('donor7@seed.bloodlink'),
       mail('sara@example.com'),
     ]);
-    expect(sent).toBe(2);
+    expect([...sent]).toEqual(['ali@example.com', 'sara@example.com']);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://api.resend.com/emails/batch');
@@ -68,7 +68,7 @@ describe('EmailService', () => {
     const emails = Array.from({ length: 130 }, (_, i) =>
       mail(`d${i}@example.com`),
     );
-    expect(await service.send(emails)).toBe(100);
+    expect((await service.send(emails)).size).toBe(100);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
