@@ -5,6 +5,68 @@
   --font-mono: var(--font-geist-mono);
 }
 
-body {
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@theme {
+  /* One curve and one speed for every hover, press and toggle. */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-stone-900);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/*
+ * The home page search map plays once, when it scrolls into view. Each part
+ * waits for its --at time. With reduced motion, the finished picture is shown.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .search-map :is(.map-ring, .map-alert, .map-fade) {
+    animation: map-fade 400ms cubic-bezier(0.22, 1, 0.36, 1) var(--at) backwards paused;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .search-map .map-ring {
+    animation-name: map-ring;
+    animation-duration: 900ms;
+  }
+
+  .search-map .map-alert {
+    animation-name: map-alert;
+  }
+
+  .search-map[data-playing='true'] :is(.map-ring, .map-alert, .map-fade) {
+    animation-play-state: running;
+  }
+}
+
+@keyframes map-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+}
+
+@keyframes map-alert {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes map-fade {
+  from {
+    opacity: 0;
+  }
 }

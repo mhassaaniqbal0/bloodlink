@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BloodGroupPicker, ChoiceButtons } from '@/components/choices';
-import { Button, Card, Field, FormError, Input, Select } from '@/components/ui';
+import { Button, Card, Field, FormError, Input, Select, textLink } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import type { LatLng } from '@/components/location-picker';
 import { ApiError, formatPhone } from '@/lib/api';
@@ -16,7 +16,7 @@ import type { DonorProfile } from '@/lib/types';
 // Leaflet reads `window` when imported, so the map only loads in the browser.
 const LocationPicker = dynamic(() => import('@/components/location-picker'), {
   ssr: false,
-  loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-stone-200" />,
+  loading: () => <div className="h-80 w-full rounded-lg bg-stone-200" />,
 });
 
 const RADII = [5, 10, 25, 50];
@@ -71,7 +71,7 @@ function DonorProfileForm() {
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <p>Donor profiles are for donor accounts.</p>
-          <Link href="/dashboard" className="mt-4 inline-block font-semibold text-red-700 hover:underline">
+          <Link href="/dashboard" className={`mt-4 inline-block ${textLink}`}>
             Go to your dashboard
           </Link>
         </Card>
@@ -142,16 +142,16 @@ function DonorProfileForm() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold">{editing ? 'Edit your donor profile' : 'Set up your donor profile'}</h1>
-      <p className="mt-1 text-stone-600">
+      <h1 className="text-3xl font-medium">{editing ? 'Edit your donor profile' : 'Set up your donor profile'}</h1>
+      <p className="mt-2 text-stone-600">
         This decides which requests reach you. Your exact location is never shown to anyone.
       </p>
 
-      <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-6">
+      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-6">
         <FormError message={error} />
 
-        <Card className="flex flex-col gap-4">
-          <Field label="Blood group" error={fieldErrors.bloodGroup}>
+        <Card className="flex flex-col gap-6">
+          <Field label="Blood group" error={fieldErrors.bloodGroup} group>
             <BloodGroupPicker value={bloodGroup} onChange={setBloodGroup} />
           </Field>
 
@@ -168,7 +168,12 @@ function DonorProfileForm() {
 
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={neverDonated} onChange={(e) => setNeverDonated(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-stone-900"
+                checked={neverDonated}
+                onChange={(e) => setNeverDonated(e.target.checked)}
+              />
               I have never donated blood
             </label>
             {!neverDonated && (
@@ -190,7 +195,7 @@ function DonorProfileForm() {
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-4">
+        <Card className="flex flex-col gap-6">
           <Field label="Mobile number" error={fieldErrors.phone} hint="Shared only with a requester after you tap “I’m going”">
             <Input
               type="tel"
@@ -209,14 +214,14 @@ function DonorProfileForm() {
             </Select>
           </Field>
 
-          <div className="flex flex-col gap-1.5 text-sm">
+          <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-center justify-between">
               <span className="font-medium text-stone-800">Your location</span>
               <button
                 type="button"
                 onClick={locateMe}
                 disabled={locating}
-                className="font-semibold text-red-700 hover:underline disabled:opacity-50"
+                className={`${textLink} disabled:opacity-50`}
               >
                 {locating ? 'Finding you…' : 'Use my current location'}
               </button>
@@ -235,7 +240,7 @@ function DonorProfileForm() {
             )}
           </div>
 
-          <Field label="Alert me about requests within">
+          <Field label="Alert me about requests within" group>
             <ChoiceButtons options={RADII} value={radius} onChange={setRadius} label={(r) => `${r} km`} />
           </Field>
         </Card>

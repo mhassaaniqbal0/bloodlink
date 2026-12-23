@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { RequireAuth } from '@/components/require-auth';
-import { PledgeProgress, StatusBadge, timeAgo, timeLeft, UrgencyBadge } from '@/components/request-bits';
-import { Button, Card, FormError } from '@/components/ui';
+import { BloodLabel } from '@/components/blood-label';
+import { isLive, PledgeProgress, RequestState, timeAgo, timeLeft } from '@/components/request-bits';
+import { Button, Card, FormError, textLink } from '@/components/ui';
 import { ApiError, formatPhone } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useRequestChanges } from '@/lib/live';
@@ -80,7 +81,7 @@ function RequestDetails() {
     return (
       <Page live={live}>
         <Card>
-          <h1 className="text-lg font-semibold">Request not found</h1>
+          <h1 className="text-lg font-medium">Request not found</h1>
           <p className="mt-1 text-stone-600">It may have been removed, or it was not sent to you.</p>
         </Card>
       </Page>
@@ -119,10 +120,10 @@ function Page({ live, children }: { live: boolean; children: React.ReactNode }) 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10">
       <div className="flex items-center justify-between">
-        <Link href="/dashboard" className="text-sm font-semibold text-red-700 hover:underline">
-          ← Dashboard
+        <Link href="/dashboard" className={`text-sm ${textLink}`}>
+          Back to dashboard
         </Link>
-        <span className="flex items-center gap-1.5 text-xs text-stone-500" title="Updates appear here as they happen">
+        <span className="flex items-center gap-2 text-xs text-stone-500" title="Updates appear here as they happen">
           <span className={`h-2 w-2 rounded-full ${live ? 'bg-green-600' : 'bg-stone-300'}`} />
           {live ? 'Live' : 'Connecting…'}
         </span>
@@ -133,19 +134,14 @@ function Page({ live, children }: { live: boolean; children: React.ReactNode }) 
 }
 
 function Summary({ request: r }: { request: BloodRequest }) {
-  const open = r.status === 'OPEN' || r.status === 'COVERED';
+  const open = isLive(r.status);
   return (
     <Card>
-      <div className="flex items-start gap-5">
-        <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-xl bg-red-50">
-          <span className="text-3xl font-bold text-red-700">{r.bloodGroup}</span>
-        </div>
+      <div className="flex items-start gap-4 sm:gap-6">
+        <BloodLabel group={r.bloodGroup} size="lg" />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={r.status} />
-            <UrgencyBadge urgency={r.urgency} />
-          </div>
-          <h1 className="mt-2 text-xl font-bold">
+          <RequestState status={r.status} urgency={r.urgency} />
+          <h1 className="mt-2 text-2xl font-medium">
             {r.unitsNeeded} {r.unitsNeeded === 1 ? 'unit' : 'units'} for {r.patientName}
           </h1>
           <p className="text-stone-600">
@@ -158,8 +154,8 @@ function Summary({ request: r }: { request: BloodRequest }) {
         </div>
       </div>
       {r.note ? <p className="mt-4 rounded-lg bg-stone-50 p-3 text-sm text-stone-700">{r.note}</p> : null}
-      <div className="mt-5">
-        <PledgeProgress pledged={r.unitsPledged} needed={r.unitsNeeded} />
+      <div className="mt-6">
+        <PledgeProgress status={r.status} pledged={r.unitsPledged} needed={r.unitsNeeded} />
       </div>
     </Card>
   );
@@ -167,7 +163,7 @@ function Summary({ request: r }: { request: BloodRequest }) {
 
 function PhoneLink({ contact }: { contact: Contact }) {
   return contact.phone ? (
-    <a href={`tel:${contact.phone}`} className="font-semibold text-red-700 hover:underline">
+    <a href={`tel:${contact.phone}`} className={textLink}>
       {formatPhone(contact.phone)}
     </a>
   ) : (
@@ -186,15 +182,15 @@ function RequesterView({
   onCancel: () => void;
   onDonated: (pledgeId: string) => void;
 }) {
-  const open = r.status === 'OPEN' || r.status === 'COVERED';
+  const open = isLive(r.status);
   const canRecord = r.status !== 'CANCELLED';
   return (
     <>
       <Card>
-        <h2 className="font-semibold">Donors alerted</h2>
+        <h2 className="font-medium">Donors alerted</h2>
         {r.matchedDonors > 0 ? (
           <p className="mt-1 text-stone-600">
-            We alerted <strong>{r.matchedDonors}</strong> eligible {r.matchedDonors === 1 ? 'donor' : 'donors'} within{' '}
+            We alerted <strong className="font-medium text-stone-900">{r.matchedDonors}</strong> eligible {r.matchedDonors === 1 ? 'donor' : 'donors'} within{' '}
             {r.searchRadiusKm} km of the hospital. You see a donor’s name and number once they say they are coming.
           </p>
         ) : (
@@ -204,21 +200,21 @@ function RequesterView({
           </p>
         )}
 
-        <h3 className="mt-5 text-sm font-semibold text-stone-500">COMING TO DONATE</h3>
+        <h3 className="mt-6 text-sm font-medium text-stone-500">Donors who responded</h3>
         {r.pledges.length === 0 ? (
           <p className="mt-1 text-sm text-stone-500">No one yet. This page updates as soon as someone responds.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-stone-100">
+          <ul className="mt-2 divide-y divide-stone-900/10">
             {r.pledges.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div>
-                  <p className="font-semibold">{p.donor.name}</p>
+                  <p className="font-medium">{p.donor.name}</p>
                   <p className="text-stone-500">
                     {p.distanceKm} km away · <PhoneLink contact={p.donor} />
                   </p>
                 </div>
                 {p.status === 'DONATED' ? (
-                  <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">
+                  <span className="font-medium text-green-800">
                     Donated {p.donatedAt ? timeAgo(p.donatedAt) : ''}
                   </span>
                 ) : canRecord ? (
@@ -271,21 +267,21 @@ function DonorView({
   return (
     <Card>
       <p className="text-stone-600">
-        The hospital is <strong>{r.distanceKm} km</strong> from you.
+        The hospital is <strong className="font-medium text-stone-900">{r.distanceKm} km</strong> from you.
       </p>
       {r.myPledge === 'DONATED' ? (
         <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-900">
-          Your donation is recorded. Thank you for saving a life! We will not alert you again for 90 days.
+          Your donation is recorded. Thank you for giving blood. We will not alert you again for 90 days.
         </p>
       ) : r.myPledge === 'GOING' ? (
         <>
           <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-900">
-            Thank you! You are on the list. Please go to {r.hospitalName} and ask for the blood bank.
+            Thank you. You are on the list. Please go to {r.hospitalName} and ask for the blood bank.
           </p>
           {r.contact ? (
             <div className="mt-4 rounded-lg border border-stone-200 p-3 text-sm">
               <p className="text-stone-500">Contact for this request</p>
-              <p className="mt-0.5 font-semibold">{r.contact.name}</p>
+              <p className="mt-1 font-medium">{r.contact.name}</p>
               <PhoneLink contact={r.contact} />
             </div>
           ) : null}
@@ -306,7 +302,7 @@ function DonorView({
         </div>
       ) : r.status === 'COVERED' ? (
         <p className="mt-3 rounded-lg bg-stone-50 p-3 text-stone-700">
-          Enough donors are already on their way. Thank you for being ready to help!
+          Enough donors are already on their way. Thank you for being ready to help.
         </p>
       ) : (
         <p className="mt-3 rounded-lg bg-stone-50 p-3 text-stone-700">This request is no longer open.</p>
