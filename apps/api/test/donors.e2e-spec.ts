@@ -14,7 +14,8 @@ const profile = {
   dateOfBirth: '1999-06-01',
   lastDonationAt: null,
   city: 'Rawalpindi',
-  location: { lat: 33.6007, lng: 73.0679 },
+  // Gwadar: far from the seeded and real requests, which saving a profile would match.
+  location: { lat: 25.1216, lng: 62.3254 },
   notifyRadiusKm: 25,
   phone: '0312 3456789',
 };
@@ -59,8 +60,8 @@ describe('Donor profile (e2e)', () => {
       available: true,
       eligibility: { eligible: true },
     });
-    expect(res.body.location.lat).toBeCloseTo(33.6007, 4);
-    expect(res.body.location.lng).toBeCloseTo(73.0679, 4);
+    expect(res.body.location.lat).toBeCloseTo(25.1216, 4);
+    expect(res.body.location.lng).toBeCloseTo(62.3254, 4);
   });
 
   it('updates the profile on a second save', async () => {

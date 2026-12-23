@@ -1,15 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
+  BLOOD_GROUPS,
   compatibleDonorGroups,
   findWithWideningRadius,
   MAX_DONOR_AGE,
   MIN_DAYS_BETWEEN_DONATIONS,
   MIN_DONOR_AGE,
+  SEARCH_RADII_KM,
   targetDonorCount,
   type BloodGroup,
 } from '@bloodlink/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { toDbBloodGroup } from '../donors/blood-group.js';
+import { fromDbBloodGroup, toDbBloodGroup } from '../donors/blood-group.js';
 
 /** Upper bound on donors alerted for one request, whatever the radius. */
 export const MAX_ALERTED_DONORS = 50;
@@ -27,6 +30,14 @@ export interface MatchedDonor {
   userId: string;
   distanceKm: number;
 }
+
+/** Donor `d` can give today: alerts on, 18–60, and no donation in the last 90 days. */
+const canDonate = (now: Date) => Prisma.sql`
+  d."available"
+  AND d."dateOfBirth" <= (${now}::timestamptz AT TIME ZONE 'UTC')::date - make_interval(years => ${MIN_DONOR_AGE}::int)
+  AND d."dateOfBirth" > (${now}::timestamptz AT TIME ZONE 'UTC')::date - make_interval(years => ${MAX_DONOR_AGE + 1}::int)
+  AND (d."lastDonationAt" IS NULL
+       OR d."lastDonationAt" <= (${now}::timestamptz AT TIME ZONE 'UTC') - make_interval(days => ${MIN_DAYS_BETWEEN_DONATIONS}::int))`;
 
 /**
  * Finds donors to alert for a request: compatible blood group, eligible today
@@ -54,6 +65,44 @@ export class DonorMatchingService {
     return { radiusKm, donors: results };
   }
 
+  /**
+   * The other way round: open requests this donor could help with and was not
+   * matched to yet. Same rules, up to the largest search radius.
+   */
+  async findOpenRequestsFor(
+    donorId: string,
+    now: Date,
+  ): Promise<{ requestId: string; distanceKm: number }[]> {
+    const donor = await this.prisma.donorProfile.findUnique({
+      where: { userId: donorId },
+      select: { bloodGroup: true },
+    });
+    if (!donor) return [];
+    const canHelp = BLOOD_GROUPS.filter((g) =>
+      compatibleDonorGroups(g).includes(fromDbBloodGroup(donor.bloodGroup)),
+    ).map(toDbBloodGroup);
+    const maxMeters = Math.max(...SEARCH_RADII_KM) * 1000;
+    const rows = await this.prisma.$queryRaw<
+      { requestId: string; distanceKm: number }[]
+    >`
+      SELECT r."id" AS "requestId", ST_Distance(d."location", r."location") / 1000 AS "distanceKm"
+      FROM "DonorProfile" d JOIN "BloodRequest" r ON r."requesterId" <> d."userId"
+      WHERE d."userId" = ${donorId}
+        AND ${canDonate(now)}
+        AND r."status" = 'OPEN'
+        AND r."expiresAt" > (${now}::timestamptz AT TIME ZONE 'UTC')
+        AND r."bloodGroup" = ANY(${canHelp}::"BloodGroup"[])
+        AND ST_DWithin(d."location", r."location", ${maxMeters})
+        AND ST_DWithin(d."location", r."location", d."notifyRadiusKm" * 1000)
+        AND NOT EXISTS (SELECT 1 FROM "RequestMatch" m WHERE m."requestId" = r."id" AND m."donorId" = d."userId")
+      ORDER BY "distanceKm"
+      LIMIT 50`;
+    return rows.map((r) => ({
+      requestId: r.requestId,
+      distanceKm: Number(r.distanceKm),
+    }));
+  }
+
   private async within(
     q: MatchQuery,
     groups: string[],
@@ -66,12 +115,8 @@ export class DonorMatchingService {
       SELECT d."userId", ST_Distance(d."location", here.point) / 1000 AS "distanceKm"
       FROM "DonorProfile" d, here
       WHERE d."bloodGroup" = ANY(${groups}::"BloodGroup"[])
-        AND d."available"
         AND d."userId" <> ${q.excludeUserId}
-        AND d."dateOfBirth" <= (${q.now}::timestamptz AT TIME ZONE 'UTC')::date - make_interval(years => ${MIN_DONOR_AGE}::int)
-        AND d."dateOfBirth" > (${q.now}::timestamptz AT TIME ZONE 'UTC')::date - make_interval(years => ${MAX_DONOR_AGE + 1}::int)
-        AND (d."lastDonationAt" IS NULL
-             OR d."lastDonationAt" <= (${q.now}::timestamptz AT TIME ZONE 'UTC') - make_interval(days => ${MIN_DAYS_BETWEEN_DONATIONS}::int))
+        AND ${canDonate(q.now)}
         AND ST_DWithin(d."location", here.point, ${radiusKm * 1000})
         AND ST_DWithin(d."location", here.point, d."notifyRadiusKm" * 1000)
       ORDER BY "distanceKm"

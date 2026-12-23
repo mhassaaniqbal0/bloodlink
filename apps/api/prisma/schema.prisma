@@ -104,7 +104,7 @@ model BloodRequest {
   note           String?
   /// Shared only with donors who pledge. Older requests may not have one.
   contactPhone   String?
-  /// How many donors matched when the request was created, and how far the search had to go.
+  /// How many donors matched so far (some may join after it was posted), and how far the first search had to go.
   matchedDonors  Int                                   @default(0)
   searchRadiusKm Int?
   /// When push and email alerts finished sending. Null while sending, and for requests older than this field.

@@ -31,10 +31,6 @@ export default function LoginPage() {
     <div className="mx-auto max-w-md px-4 py-12">
       <Card>
         <h1 className="text-3xl font-medium">Log in</h1>
-        <p className="mt-2 text-sm text-stone-600">
-          Try the demo donor: <span className="font-mono">donor@demo.bloodlink</span> /{' '}
-          <span className="font-mono">bloodlink-demo</span>
-        </p>
         <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
           <FormError message={error} />
           <Field label="Email">
