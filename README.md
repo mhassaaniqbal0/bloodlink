@@ -66,7 +66,7 @@ Run all tests with `npm test`.
 - [ ] Email verification
 - [x] Donor onboarding with map location, eligibility and availability
 - [x] Blood requests, donor matching (widening 5 → 10 → 25 km) and pledges
-- [ ] Email and push notifications
+- [x] Browser push alerts (Web Push) and email alerts (Resend) for matched donors
 - [x] Live updates (Socket.io), contact sharing after a pledge, mark donated, request expiry
 - [ ] Deploy with demo accounts
 - [ ] Thalassemia patient scheduling

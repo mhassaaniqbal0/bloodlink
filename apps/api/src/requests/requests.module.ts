@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AlertsModule } from '../alerts/alerts.module.js';
 import { LiveModule } from '../live/live.module.js';
 import { DonorMatchingService } from './donor-matching.service.js';
 import { RequestExpiryService } from './request-expiry.service.js';
@@ -7,7 +8,7 @@ import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
 
 @Module({
-  imports: [LiveModule],
+  imports: [LiveModule, AlertsModule],
   controllers: [RequestsController],
   providers: [
     RequestsService,

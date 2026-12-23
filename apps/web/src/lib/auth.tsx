@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, apiFetch } from './api';
+import { turnOffPush } from './push';
 import type { Session, User } from './types';
 
 /**
@@ -149,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return accept(session);
       },
       async logOut() {
+        // Stop this device's alerts first, while we can still prove who we are.
+        await turnOffPush((path, init) => authFetch(path, init)).catch(() => {});
         const refreshToken = localStorage.getItem(REFRESH_KEY);
         clear();
         if (refreshToken) {

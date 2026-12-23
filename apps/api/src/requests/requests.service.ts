@@ -17,6 +17,7 @@ import type {
 import type { BloodGroup } from '@bloodlink/shared';
 import type { AuthUser } from '../auth/auth-user.js';
 import { fromDbBloodGroup, toDbBloodGroup } from '../donors/blood-group.js';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { LiveGateway } from '../live/live.gateway.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DonorMatchingService } from './donor-matching.service.js';
@@ -129,6 +130,7 @@ export class RequestsService {
     private readonly prisma: PrismaService,
     private readonly matching: DonorMatchingService,
     private readonly live: LiveGateway,
+    private readonly alerts: AlertsService,
   ) {}
 
   /**
@@ -198,6 +200,8 @@ export class RequestsService {
     });
 
     await this.announce(id);
+    // Push and email can take a few seconds; the requester shouldn't wait for them.
+    void this.alerts.requestPosted(id);
     return this.getOwn(user, id, now);
   }
 
@@ -321,7 +325,10 @@ export class RequestsService {
       }
       return true;
     });
-    if (changed) await this.announce(id);
+    if (changed) {
+      await this.announce(id);
+      void this.alerts.donorPledged(id, user.id);
+    }
     return this.getForUser(user, id, now) as Promise<DonorRequestView>;
   }
 
