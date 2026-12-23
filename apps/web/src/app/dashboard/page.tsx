@@ -20,12 +20,64 @@ export default function DashboardPage() {
   );
 }
 
+const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
+
+/** One dashboard for everyone: your donor profile, requests near you, and requests you posted. */
 function Dashboard() {
-  const { user } = useAuth();
+  const { user, authFetch } = useAuth();
+  const isHospital = user?.role === 'HOSPITAL';
+  // undefined while loading; a null profile means they are not a donor (yet).
+  const [profile, setProfile] = useState<DonorProfile | null | undefined>(isHospital ? null : undefined);
+  const [nearby, setNearby] = useState<DonorBloodRequest[] | undefined>(isHospital ? [] : undefined);
+  const [mine, setMine] = useState<BloodRequest[]>();
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isHospital) return;
+    authFetch<DonorProfile>('/donors/me')
+      .then(setProfile)
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) setProfile(null);
+        else setError(message(err, 'Could not load your profile.'));
+      });
+  }, [authFetch, isHospital]);
+
+  const loadRequests = useCallback(() => {
+    const failed = (err: unknown) => setError(message(err, 'Could not load requests.'));
+    authFetch<BloodRequest[]>('/requests/mine').then(setMine).catch(failed);
+    if (!isHospital) authFetch<DonorBloodRequest[]>('/requests/nearby').then(setNearby).catch(failed);
+  }, [authFetch, isHospital]);
+
+  useEffect(loadRequests, [loadRequests]);
+  // New alerts and pledge counts appear without a reload.
+  useRequestChanges(loadRequests);
+
+  const loaded = profile !== undefined && nearby !== undefined && mine !== undefined;
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <h1 className="text-3xl font-medium">Dashboard</h1>
-      {user?.role === 'DONOR' ? <DonorPanel /> : <RequesterPanel />}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-medium">Dashboard</h1>
+        <ButtonLink href="/requests/new">Request blood</ButtonLink>
+      </div>
+      {error ? (
+        <div className="mt-8">
+          <FormError message={error} />
+        </div>
+      ) : null}
+      {!loaded && !error ? <p className="mt-8 text-stone-500">Loading…</p> : null}
+      {loaded ? (
+        <Columns
+          side={
+            <>
+              {profile ? <DonorCard profile={profile} onChange={setProfile} /> : null}
+              {!profile && !isHospital ? <BecomeDonorCard signedUpToDonate={user?.role === 'DONOR'} /> : null}
+              <AlertsSwitch donor={!!profile} />
+            </>
+          }
+        >
+          <RequestLists nearby={profile ? nearby : null} mine={mine} />
+        </Columns>
+      ) : null}
     </div>
   );
 }
@@ -62,58 +114,42 @@ function eligibilityText(p: DonorProfile): { title: string; body: string; ok: bo
   }
 }
 
-function DonorPanel() {
+function BecomeDonorCard({ signedUpToDonate }: { signedUpToDonate: boolean }) {
+  return (
+    <Card>
+      <h2 className="text-lg font-medium">{signedUpToDonate ? 'Finish setting up' : 'Become a donor'}</h2>
+      <p className="mt-1 text-stone-600">
+        Add your blood group and location so we can alert you when someone nearby needs you.
+      </p>
+      <div className="mt-4">
+        <ButtonLink href="/onboarding" variant={signedUpToDonate ? 'primary' : 'secondary'}>
+          Set up donor profile
+        </ButtonLink>
+      </div>
+    </Card>
+  );
+}
+
+function DonorCard({ profile, onChange }: { profile: DonorProfile; onChange: (p: DonorProfile) => void }) {
   const { authFetch } = useAuth();
-  const [profile, setProfile] = useState<DonorProfile | null>(null);
-  const [state, setState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
 
-  useEffect(() => {
-    authFetch<DonorProfile>('/donors/me')
-      .then((p) => {
-        setProfile(p);
-        setState('ready');
-      })
-      .catch((err) => {
-        if (err instanceof ApiError && err.status === 404) setState('missing');
-        else setError(err instanceof ApiError ? err.message : 'Could not load your profile.');
-      });
-  }, [authFetch]);
-
   async function toggle() {
-    if (!profile) return;
     setToggling(true);
+    setError(null);
     try {
-      const next = await authFetch<DonorProfile>('/donors/me/availability', {
-        method: 'PATCH',
-        body: JSON.stringify({ available: !profile.available }),
-      });
-      setProfile(next);
+      onChange(
+        await authFetch<DonorProfile>('/donors/me/availability', {
+          method: 'PATCH',
+          body: JSON.stringify({ available: !profile.available }),
+        }),
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not update availability.');
+      setError(message(err, 'Could not update availability.'));
     } finally {
       setToggling(false);
     }
-  }
-
-  if (error) return <div className="mt-8"><FormError message={error} /></div>;
-  if (state === 'loading') return <p className="mt-8 text-stone-500">Loading your profile…</p>;
-  if (state === 'missing' || !profile) {
-    return (
-      <div className="mt-8 flex max-w-2xl flex-col gap-4">
-        <AlertsSwitch role="DONOR" />
-        <Card>
-          <h2 className="text-lg font-medium">Finish setting up</h2>
-          <p className="mt-1 text-stone-600">
-            Add your blood group and location so we can alert you when someone nearby needs you.
-          </p>
-          <div className="mt-4">
-            <ButtonLink href="/onboarding">Set up donor profile</ButtonLink>
-          </div>
-        </Card>
-      </div>
-    );
   }
 
   const status = eligibilityText(profile);
@@ -124,82 +160,85 @@ function DonorPanel() {
     ['Date of birth', formatDate(profile.dateOfBirth)],
   ];
   return (
-    <Columns
-      side={
-        <>
-          <AlertsSwitch role="DONOR" />
-          <Card>
-            <div className="flex items-start gap-4">
-              <BloodLabel group={profile.bloodGroup} size="lg" />
-              <div className="min-w-0">
-                <h2 className="font-medium">
-                  <span
-                    aria-hidden
-                    className={`mr-2 inline-block h-2 w-2 rounded-full align-middle ${status.ok ? 'bg-green-600' : 'bg-amber-500'}`}
-                  />
-                  {status.title}
-                </h2>
-                <p className="mt-1 text-sm text-stone-600">{status.body}</p>
-              </div>
-            </div>
-            <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-stone-900/10 pt-6 text-sm tabular-nums">
-              {facts.map(([name, value]) => (
-                <div key={name}>
-                  <dt className="text-stone-500">{name}</dt>
-                  <dd className="font-medium">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-6 flex items-center gap-4">
-              <Button variant="secondary" onClick={toggle} disabled={toggling}>
-                {toggling ? 'Saving…' : profile.available ? 'Pause alerts' : 'Turn alerts back on'}
-              </Button>
-              <Link href="/onboarding" className={`text-sm ${textLink}`}>
-                Edit profile
-              </Link>
-            </div>
-          </Card>
-        </>
-      }
-    >
-      <NearbyRequests />
-    </Columns>
+    <Card>
+      <div className="flex items-start gap-4">
+        <BloodLabel group={profile.bloodGroup} size="lg" />
+        <div className="min-w-0">
+          <h2 className="font-medium">
+            <span
+              aria-hidden
+              className={`mr-2 inline-block h-2 w-2 rounded-full align-middle ${status.ok ? 'bg-green-600' : 'bg-amber-500'}`}
+            />
+            {status.title}
+          </h2>
+          <p className="mt-1 text-sm text-stone-600">{status.body}</p>
+        </div>
+      </div>
+      <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-stone-900/10 pt-6 text-sm tabular-nums">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt className="text-stone-500">{name}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-6 flex items-center gap-4">
+        <Button variant="secondary" onClick={toggle} disabled={toggling}>
+          {toggling ? 'Saving…' : profile.available ? 'Pause alerts' : 'Turn alerts back on'}
+        </Button>
+        <Link href="/onboarding" className={`text-sm ${textLink}`}>
+          Edit profile
+        </Link>
+      </div>
+      {error ? (
+        <div className="mt-4">
+          <FormError message={error} />
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
-/** Requests this donor was alerted for, most urgent first. */
-function NearbyRequests() {
-  const { authFetch } = useAuth();
-  const [requests, setRequests] = useState<DonorBloodRequest[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** `nearby` is null for people who are not donors. */
+function RequestLists({ nearby, mine }: { nearby: DonorBloodRequest[] | null; mine: BloodRequest[] }) {
+  const nearbyList = nearby ? (
+    <RequestList
+      key="nearby"
+      title="Requests near you"
+      empty="No one near you needs your blood group right now. We will alert you when they do."
+    >
+      {nearby.map((r) => (
+        <RequestCard
+          key={r.id}
+          request={r}
+          detail={`${r.distanceKm} km away${r.myPledge === 'GOING' ? ' · you are going' : ''}`}
+        />
+      ))}
+    </RequestList>
+  ) : null;
+  const ownList = (
+    <RequestList key="mine" title="Your requests" empty="You have not posted any requests yet.">
+      {mine.map((r) => (
+        <RequestCard key={r.id} request={r} detail={`For ${r.patientName}`} />
+      ))}
+    </RequestList>
+  );
+  // If you need blood right now, that comes first.
+  const ownFirst = mine.some((r) => isLive(r.status));
+  return <div className="flex flex-col gap-10">{ownFirst ? [ownList, nearbyList] : [nearbyList, ownList]}</div>;
+}
 
-  const load = useCallback(() => {
-    authFetch<DonorBloodRequest[]>('/requests/nearby')
-      .then(setRequests)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load requests.'));
-  }, [authFetch]);
-
-  useEffect(load, [load]);
-  // New alerts and pledge counts appear without a reload.
-  useRequestChanges(load);
-
+function RequestList({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
   return (
     <section>
-      <h2 className="text-lg font-medium">Requests near you</h2>
-      {error ? <FormError message={error} /> : null}
-      {requests === null && !error ? <p className="mt-2 text-stone-500">Loading…</p> : null}
-      {requests?.length === 0 ? (
+      <h2 className="text-lg font-medium">{title}</h2>
+      {children.length === 0 ? (
         <Card className="mt-4">
-          <p className="text-stone-600">No one near you needs your blood group right now. We will alert you when they do.</p>
+          <p className="text-stone-600">{empty}</p>
         </Card>
-      ) : null}
-      <ul className="mt-4 flex flex-col gap-2">
-        {requests?.map((r) => (
-          <li key={r.id}>
-            <RequestCard request={r} detail={`${r.distanceKm} km away${r.myPledge === 'GOING' ? ' · you are going' : ''}`} />
-          </li>
-        ))}
-      </ul>
+      ) : (
+        <div className="mt-4 flex flex-col gap-2">{children}</div>
+      )}
     </section>
   );
 }
@@ -227,51 +266,5 @@ function RequestCard({ request: r, detail }: { request: BloodRequest; detail: st
         </div>
       </div>
     </Link>
-  );
-}
-
-function RequesterPanel() {
-  const { authFetch } = useAuth();
-  const [requests, setRequests] = useState<BloodRequest[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    authFetch<BloodRequest[]>('/requests/mine')
-      .then(setRequests)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your requests.'));
-  }, [authFetch]);
-
-  useEffect(load, [load]);
-  useRequestChanges(load);
-
-  return (
-    <Columns
-      side={
-        <>
-          <AlertsSwitch role="REQUESTER" />
-          <Card>
-            <h2 className="text-lg font-medium">Need blood for a patient?</h2>
-            <p className="mt-1 text-stone-600">We alert eligible donors near the hospital as soon as you post.</p>
-            <div className="mt-4">
-              <ButtonLink href="/requests/new">Request blood</ButtonLink>
-            </div>
-          </Card>
-        </>
-      }
-    >
-      <section>
-        <h2 className="text-lg font-medium">Your requests</h2>
-        {error ? <FormError message={error} /> : null}
-        {requests === null && !error ? <p className="mt-2 text-stone-500">Loading…</p> : null}
-        {requests?.length === 0 ? <p className="mt-2 text-stone-500">You have not posted any requests yet.</p> : null}
-        <ul className="mt-4 flex flex-col gap-2">
-          {requests?.map((r) => (
-            <li key={r.id}>
-              <RequestCard request={r} detail={`For ${r.patientName}`} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    </Columns>
   );
 }

@@ -11,6 +11,13 @@ export interface AuthUser {
   createdAt: Date;
 }
 
+/**
+ * A person's account, as opposed to a hospital's. Any person can both donate and
+ * request blood: DONOR or REQUESTER only records what they signed up for first.
+ */
+export const isPerson = (user: AuthUser | null): boolean =>
+  user?.role === 'DONOR' || user?.role === 'REQUESTER';
+
 export function toAuthUser(user: User): AuthUser {
   return {
     id: user.id,

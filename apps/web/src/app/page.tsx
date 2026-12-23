@@ -1,5 +1,5 @@
+import { HomeActions } from '@/components/home-actions';
 import { SearchMap } from '@/components/search-map';
-import { ButtonLink } from '@/components/ui';
 
 const steps = [
   {
@@ -29,10 +29,7 @@ export default function Home() {
             actually help: the right blood group, eligible to donate, and close by.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href="/signup">Become a donor</ButtonLink>
-            <ButtonLink href="/login" variant="secondary">
-              Log in
-            </ButtonLink>
+            <HomeActions />
           </div>
         </div>
         <SearchMap />

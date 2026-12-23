@@ -16,6 +16,7 @@ In Pakistan, families often find blood donors by posting in WhatsApp groups and 
 - **Eligibility:** donors are skipped if they gave blood in the last 90 days, are outside the 18–60 age range, or have paused availability.
 - **Nearby first:** searches 5 km, then widens to 10 km and 25 km until enough donors are found (PostGIS).
 - **No over- or under-response:** donors tap "I'm going"; the request shows units needed vs. pledged and closes when covered.
+- **One account for both:** anyone can donate and request blood; nobody is matched to their own request.
 - **Privacy:** requesters see "Donor, 2.3 km away", never an exact location; contact details are shared only after a donor accepts.
 - **Thalassemia support (planned):** regular donors scheduled ahead of each patient's transfusion.
 

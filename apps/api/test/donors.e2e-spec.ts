@@ -83,8 +83,10 @@ describe('Donor profile (e2e)', () => {
     expect(JSON.stringify(res.body)).toContain('location');
   });
 
-  it('keeps requester accounts out', async () => {
-    await http.get('/donors/me').set(auth(requesterToken)).expect(403);
+  it('lets someone who signed up to request blood become a donor too', async () => {
+    await http.get('/donors/me').set(auth(requesterToken)).expect(404);
+    const res = await http.put('/donors/me').set(auth(requesterToken)).send(profile).expect(200);
+    expect(res.body).toMatchObject({ bloodGroup: 'A+', eligibility: { eligible: true } });
   });
 
   it('needs a signed-in user', async () => {

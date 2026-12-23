@@ -7,7 +7,7 @@ import { currentPushState, turnOffPush, turnOnPush, type PushState } from '@/lib
 import { Button, Card } from './ui';
 
 /** Lets a user switch on alerts for this browser or phone. */
-export function AlertsSwitch({ role }: { role?: string }) {
+export function AlertsSwitch({ donor }: { donor: boolean }) {
   const { authFetch } = useAuth();
   const [state, setState] = useState<PushState | null>(null);
   const [serverKey, setServerKey] = useState<string | null | undefined>(undefined);
@@ -25,10 +25,9 @@ export function AlertsSwitch({ role }: { role?: string }) {
   if (state === null || serverKey === undefined || serverKey === null) return null;
 
   const send = (path: string, init: RequestInit) => authFetch(path, init);
-  const what =
-    role === 'DONOR'
-      ? 'Get an alert on this device when someone nearby needs your blood group, even when BloodLink is closed.'
-      : 'Get an alert on this device when a donor says they are coming.';
+  const what = donor
+    ? 'Get an alert on this device when someone nearby needs your blood group, or when a donor responds to your request.'
+    : 'Get an alert on this device when a donor says they are coming.';
 
   async function toggle() {
     setBusy(true);

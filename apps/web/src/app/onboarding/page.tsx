@@ -66,11 +66,11 @@ function DonorProfileForm() {
       .finally(() => setLoaded(true));
   }, [authFetch]);
 
-  if (user?.role !== 'DONOR') {
+  if (user?.role === 'HOSPITAL') {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
-          <p>Donor profiles are for donor accounts.</p>
+          <p>Donor profiles are for people. Hospital accounts can only request blood.</p>
           <Link href="/dashboard" className={`mt-4 inline-block ${textLink}`}>
             Go to your dashboard
           </Link>

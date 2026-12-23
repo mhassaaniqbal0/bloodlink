@@ -16,8 +16,7 @@ export function Header() {
           <svg aria-hidden viewBox="0 0 16 20" className="h-5 w-4 fill-red-700">
             <path d="M8 0C8 0 0 8.5 0 12.5a8 7.5 0 0 0 16 0C16 8.5 8 0 8 0Z" />
           </svg>
-          {/* Requesters have one more menu link, so on a phone only the drop is shown. */}
-          <span className={user && user.role !== 'DONOR' ? 'max-sm:sr-only' : ''}>BloodLink</span>
+          BloodLink
         </Link>
         <nav className="flex items-center gap-4 text-sm">
           {status === 'signed-in' && user ? (
@@ -25,11 +24,6 @@ export function Header() {
               <Link href="/dashboard" className="text-stone-700 hover:text-stone-900">
                 Dashboard
               </Link>
-              {user.role !== 'DONOR' ? (
-                <Link href="/requests/new" className="font-medium text-stone-900 hover:text-red-700">
-                  Request blood
-                </Link>
-              ) : null}
               <span className="hidden text-stone-500 sm:inline">{user.name}</span>
               <button
                 className="text-stone-700 hover:text-stone-900"

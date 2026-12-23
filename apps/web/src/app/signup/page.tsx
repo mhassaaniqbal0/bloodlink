@@ -37,7 +37,7 @@ export default function SignupPage() {
         ...(phone ? { phone } : {}),
         role,
       });
-      router.push(user.role === 'DONOR' ? '/onboarding' : '/dashboard');
+      router.push(user.role === 'DONOR' ? '/onboarding' : '/requests/new');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -75,6 +75,7 @@ export default function SignupPage() {
                 <span className="mt-1 block text-stone-600">{r.body}</span>
               </label>
             ))}
+            <p className="col-span-2 text-sm text-stone-500">This only decides where you start. You can do both.</p>
           </fieldset>
           <FormError message={error} />
           <Field label="Full name" error={fieldErrors.name}>
