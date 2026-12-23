@@ -33,12 +33,12 @@ export class EmailService {
     return !!this.apiKey;
   }
 
-  /** Returns how many emails Resend accepted. Never throws. */
-  async send(emails: Email[]): Promise<number> {
+  /** Returns the addresses whose email Resend accepted. Never throws. */
+  async send(emails: Email[]): Promise<Set<string>> {
+    const sent = new Set<string>();
     const real = emails.filter((e) => !TEST_ADDRESS.test(e.to));
-    if (!this.apiKey || real.length === 0) return 0;
+    if (!this.apiKey || real.length === 0) return sent;
 
-    let sent = 0;
     for (let i = 0; i < real.length; i += RESEND_BATCH_LIMIT) {
       const batch = real
         .slice(i, i + RESEND_BATCH_LIMIT)
@@ -53,7 +53,7 @@ export class EmailService {
           body: JSON.stringify(batch),
           signal: AbortSignal.timeout(15_000),
         });
-        if (res.ok) sent += batch.length;
+        if (res.ok) batch.forEach((e) => sent.add(e.to));
         else
           this.logger.warn(
             `Resend refused ${batch.length} emails: ${res.status} ${await res.text()}`,

@@ -171,6 +171,35 @@ function PhoneLink({ contact }: { contact: Contact }) {
   );
 }
 
+/** How many donors matched, and how many of them were really sent an alert. */
+function MatchedDonors({ request: r, open }: { request: OwnBloodRequest; open: boolean }) {
+  const { matchedDonors: matched, alertedDonors: alerted, farthestDonorKm: km } = r;
+  const one = matched === 1;
+  const rest = matched - (alerted ?? 0);
+  return (
+    <>
+      <p className="mt-1 text-stone-600">
+        <strong className="font-medium text-stone-900">
+          {matched} eligible {one ? 'donor matches' : 'donors match'}
+        </strong>
+        {km === null ? '. ' : one ? `, ${km} km from the hospital. ` : `, the farthest ${km} km from the hospital. `}
+        {alerted
+          ? rest === 0
+            ? `We sent ${one ? 'them' : 'all of them'} an alert. `
+            : `We sent an alert to ${alerted} of them. The ${rest === 1 ? 'other' : `other ${rest}`} will see your request when they open BloodLink. `
+          : null}
+        You see a donor’s name and number once they say they are coming.
+      </p>
+      {alerted === 0 && open ? (
+        <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          We could not send an alert to {one ? 'this donor' : 'any of these donors'}. They will only see your request when
+          they open BloodLink, so please also call the hospital blood bank and ask family and friends.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function RequesterView({
   request: r,
   pending,
@@ -187,12 +216,9 @@ function RequesterView({
   return (
     <>
       <Card>
-        <h2 className="font-medium">Donors alerted</h2>
+        <h2 className="font-medium">Matching donors</h2>
         {r.matchedDonors > 0 ? (
-          <p className="mt-1 text-stone-600">
-            We alerted <strong className="font-medium text-stone-900">{r.matchedDonors}</strong> eligible {r.matchedDonors === 1 ? 'donor' : 'donors'} within{' '}
-            {r.searchRadiusKm} km of the hospital. You see a donor’s name and number once they say they are coming.
-          </p>
+          <MatchedDonors request={r} open={open} />
         ) : (
           <p className="mt-1 text-stone-600">
             No eligible donors with a matching blood group are registered within 25 km yet. Share BloodLink with

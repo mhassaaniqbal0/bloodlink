@@ -104,9 +104,11 @@ model BloodRequest {
   note           String?
   /// Shared only with donors who pledge. Older requests may not have one.
   contactPhone   String?
-  /// How many donors were alerted when the request was created, and how far the search had to go.
+  /// How many donors matched when the request was created, and how far the search had to go.
   matchedDonors  Int                                   @default(0)
   searchRadiusKm Int?
+  /// When push and email alerts finished sending. Null while sending, and for requests older than this field.
+  alertsSentAt   DateTime?
   expiresAt      DateTime
   createdAt      DateTime                              @default(now())
   updatedAt      DateTime                              @updatedAt
@@ -193,6 +195,8 @@ model RequestMatch {
   donorId    String
   donor      DonorProfile @relation(fields: [donorId], references: [userId], onDelete: Cascade)
   distanceKm Float
+  /// Set when a push or email to this donor was accepted for delivery. Null means they were not told outside the app.
+  alertedAt  DateTime?
   createdAt  DateTime     @default(now())
 
   @@id([requestId, donorId])

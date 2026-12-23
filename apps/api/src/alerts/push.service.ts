@@ -69,11 +69,12 @@ export class PushService {
     });
   }
 
-  /** Sends one message per user. Returns how many devices accepted it. */
+  /** Sends one message per user. Returns the users with at least one device that accepted it. */
   async sendToUsers(
     messages: { userId: string; message: PushMessage }[],
-  ): Promise<number> {
-    if (!this.vapid || messages.length === 0) return 0;
+  ): Promise<Set<string>> {
+    const reached = new Set<string>();
+    if (!this.vapid || messages.length === 0) return reached;
     const byUser = new Map(messages.map((m) => [m.userId, m.message]));
     const subs = await this.prisma.pushSubscription.findMany({
       where: { userId: { in: [...byUser.keys()] } },
@@ -95,9 +96,8 @@ export class PushService {
     );
 
     const gone: string[] = [];
-    let delivered = 0;
     results.forEach((r, i) => {
-      if (r.status === 'fulfilled') return void delivered++;
+      if (r.status === 'fulfilled') return void reached.add(subs[i].userId);
       const err = r.reason as unknown;
       // 404/410: the browser unsubscribed or the subscription expired. Stop sending to it.
       if (
@@ -111,6 +111,6 @@ export class PushService {
       await this.prisma.pushSubscription.deleteMany({
         where: { id: { in: gone } },
       });
-    return delivered;
+    return reached;
   }
 }
