@@ -8,7 +8,16 @@ export const envSchema = z.object({
   /** Signs access tokens (HS256). At least 32 bytes: `openssl rand -base64 32`. */
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   /** The web app's origin, allowed by CORS. */
-  WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  WEB_ORIGIN: z
+    .string()
+    .default('http://localhost:3000')
+    // Browsers send the origin without a trailing slash, so "https://site/" would never match.
+    .transform((v) => v.trim().replace(/\/+$/, '')),
+  /** Header holding the visitor's address when behind a proxy, for rate limits (see ClientIpThrottlerGuard). */
+  CLIENT_IP_HEADER: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() || undefined),
   /** Web Push keys (`npx web-push generate-vapid-keys`). Without them, push alerts are switched off. */
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),

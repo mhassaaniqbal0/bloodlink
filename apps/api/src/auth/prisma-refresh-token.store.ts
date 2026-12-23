@@ -68,6 +68,35 @@ export class PrismaRefreshTokenStore implements RefreshTokenStore {
     return count === 1;
   }
 
+  /**
+   * Makes a spent token usable again if the token that replaced it was never
+   * used, and cancels that replacement. A cancelled token is marked used and
+   * already expired: presenting it counts as reuse, and it can't be restored.
+   */
+  async restoreIfReplacementUnused(id: string, now = new Date()): Promise<void> {
+    const spent = await this.prisma.refreshToken.findUnique({ where: { id } });
+    if (!spent?.usedAt || spent.expiresAt <= now) return;
+    const newer = await this.prisma.refreshToken.findMany({
+      where: {
+        familyId: spent.familyId,
+        createdAt: { gt: spent.createdAt },
+        expiresAt: { gt: now },
+      },
+      select: { id: true, usedAt: true },
+      take: 2,
+    });
+    if (newer.length !== 1 || newer[0].usedAt) return;
+    await this.prisma.$transaction(async (tx) => {
+      // Checked again in the update: the replacement may have been used in the meantime.
+      const { count } = await tx.refreshToken.updateMany({
+        where: { id: newer[0].id, usedAt: null },
+        data: { usedAt: now, expiresAt: now },
+      });
+      if (count === 1)
+        await tx.refreshToken.update({ where: { id }, data: { usedAt: null } });
+    });
+  }
+
   async revokeRefreshTokenFamily(familyId: string): Promise<void> {
     const token = await this.prisma.refreshToken.findFirst({
       where: { familyId },

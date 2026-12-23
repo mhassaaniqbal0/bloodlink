@@ -11,6 +11,7 @@ import {
   type SignUpInput,
 } from './auth.schemas.js';
 import { CredentialsService } from './credentials.service.js';
+import { TokenRefreshService } from './token-refresh.service.js';
 
 /** Sign-up and login are limited to 5 attempts a minute per IP, against password guessing. */
 const STRICT = { default: { limit: 5, ttl: 60_000 } };
@@ -21,6 +22,7 @@ export class AuthController {
   constructor(
     private readonly credentials: CredentialsService,
     private readonly tokens: TokenService,
+    private readonly refreshes: TokenRefreshService,
   ) {}
 
   /** Creates an account and signs it in. */
@@ -43,12 +45,13 @@ export class AuthController {
   /**
    * Swaps a refresh token for a new pair. Each refresh token works once: an
    * unknown, expired or already-used one gets 401, and reusing one signs out
-   * every device that shares it.
+   * every device that shares it. The exception is a replacement that never
+   * arrived (see TokenRefreshService).
    */
   @Post('refresh')
   @HttpCode(200)
   refresh(@Body({ schema: refreshSchema }) body: RefreshInput) {
-    return this.tokens.refresh(body.refreshToken);
+    return this.refreshes.refresh(body.refreshToken);
   }
 
   /** Signs this device out. Always 204, so it doesn't reveal whether a token was valid. */
