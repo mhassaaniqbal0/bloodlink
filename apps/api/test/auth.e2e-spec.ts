@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { TokenService } from '@nestjs/authentication';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createTestApp } from './app.factory.js';
@@ -84,9 +85,41 @@ describe('Auth (e2e)', () => {
     const first = await http.post('/auth/refresh').send({ refreshToken }).expect(200);
     expect(first.body.refreshToken).not.toBe(refreshToken);
 
-    // Reusing the old token means it may have been stolen: 401, and the new one stops working too.
-    await http.post('/auth/refresh').send({ refreshToken }).expect(401);
-    await http.post('/auth/refresh').send({ refreshToken: first.body.refreshToken }).expect(401);
+    const second = await refresh(first.body.refreshToken).expect(200);
+
+    // The new token is in use, so the old one may have been stolen: 401, and the newest one stops working too.
+    await refresh(refreshToken).expect(401);
+    await refresh(second.body.refreshToken).expect(401);
+  });
+
+  const refresh = (token: string) => http.post('/auth/refresh').send({ refreshToken: token });
+  /** A new sign-in straight from the token service: logins over HTTP are limited to 5 a minute. */
+  const newSignIn = async () => {
+    const user = await app.get(PrismaService).user.findUniqueOrThrow({ where: { email } });
+    return (await app.get(TokenService).issue(user.id)).refreshToken!;
+  };
+
+  it('stays signed in when the page closed before the new token arrived', async () => {
+    const old = await newSignIn();
+    const lost = await refresh(old).expect(200);
+    const again = await refresh(old).expect(200);
+    expect(again.body.refreshToken).not.toBe(lost.body.refreshToken);
+    await refresh(again.body.refreshToken).expect(200);
+  });
+
+  it('still catches theft: if both copies are used, the device is signed out', async () => {
+    const old = await newSignIn();
+    const owner = await refresh(old).expect(200);
+    const thief = await refresh(old).expect(200);
+    await refresh(owner.body.refreshToken).expect(401);
+    await refresh(thief.body.refreshToken).expect(401);
+  });
+
+  it('answers the same token sent twice at once with the same new token', async () => {
+    const old = await newSignIn();
+    const [a, b] = await Promise.all([refresh(old), refresh(old)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    await refresh(a.body.refreshToken).expect(200);
   });
 
   it('logs out: the refresh token no longer works', async () => {

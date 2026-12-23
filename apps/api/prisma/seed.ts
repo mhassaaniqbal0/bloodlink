@@ -54,6 +54,10 @@ async function createDonor(opts: {
 }
 
 async function main() {
+  // Seeding wipes every account, so stop if any real ones are here.
+  const real = await prisma.user.count({ where: { NOT: { email: { endsWith: '.bloodlink' } } } });
+  if (real > 0) throw new Error(`This database has ${real} real account(s). Seeding would delete them, so nothing was changed.`);
+
   const demoPassword = process.env.SEED_DEMO_PASSWORD ?? 'bloodlink-demo';
   const passwordHash = await new PasswordHasher().hash(demoPassword);
 

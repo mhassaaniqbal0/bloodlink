@@ -60,6 +60,15 @@ npm run dev:web
 
 Run all tests with `npm test`.
 
+## Deploying
+
+1. **Database (Neon):** create a separate branch for the live site, so local work never touches real users.
+2. **API (Render):** New > Blueprint, pick this repository. [`render.yaml`](render.yaml) has the settings; Render asks for the secrets.
+3. **Web (Vercel):** import this repository, set the root directory to `apps/web`, and set `NEXT_PUBLIC_API_URL` to the Render address.
+4. Set `WEB_ORIGIN` on Render to the Vercel address.
+
+Rate limits read each visitor's address from the header named in `CLIENT_IP_HEADER`. Only name one the host always sets itself.
+
 ## Roadmap
 
 - [x] Shared rules: blood compatibility, eligibility, widening radius search
