@@ -17,7 +17,7 @@ import { RequestsService } from './requests.service.js';
  *
  * - `matchDonor`: right after someone sets up or edits their donor profile, or
  *   turns alerts back on.
- * - `topUpShortRequests`: every 5 minutes, for requests with fewer donors than
+ * - `topUpShortRequests`: every 30 minutes, for requests with fewer donors than
  *   they aim for. Also catches donors whose 90 days have just ended.
  */
 @Injectable()
@@ -44,7 +44,8 @@ export class LateDonorsService {
     }
   }
 
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: 'top-up-requests' })
+  // Not more often: Neon only pauses (and stops using compute hours) after 5 minutes without queries.
+  @Cron(CronExpression.EVERY_30_MINUTES, { name: 'top-up-requests' })
   async topUpShortRequests(now = new Date()): Promise<void> {
     const short = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT r."id" FROM "BloodRequest" r
