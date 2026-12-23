@@ -2,7 +2,7 @@ import type { AuthUser } from '../auth/auth-user.js';
 import { UserPolicy } from './user.policy.js';
 
 const user = (role: AuthUser['role']): AuthUser => ({
-  id: 'u1', name: 'Test', email: 't@example.com', phone: null, role, verifiedAt: null, createdAt: new Date(),
+  id: 'u1', name: 'Test', email: 't@example.com', phone: null, role, verifiedAt: null, createdAt: new Date(), demo: false,
 });
 
 describe('UserPolicy', () => {

@@ -19,6 +19,7 @@ In Pakistan, families often find blood donors by posting in WhatsApp groups and 
 - **Late donors count too:** people who join, or finish their 90-day rest, while a request is open are matched to it.
 - **One account for both:** anyone can donate and request blood; nobody is matched to their own request.
 - **Privacy:** requesters see "Donor, 2.3 km away", never an exact location; contact details are shared only after a donor accepts.
+- **Try it without an account:** each visitor can open a private demo with made-up donors. Demos never match real people and are deleted after 24 hours.
 - **Thalassemia support (planned):** regular donors scheduled ahead of each patient's transfusion.
 
 ## Tech stack
@@ -79,6 +80,7 @@ Rate limits read each visitor's address from the header named in `CLIENT_IP_HEAD
 - [x] Blood requests, donor matching (widening 5 → 10 → 25 km) and pledges
 - [x] Browser push alerts (Web Push) and email alerts (Resend) for matched donors
 - [x] Live updates (Socket.io), contact sharing after a pledge, mark donated, request expiry
-- [ ] Deploy with demo accounts
+- [x] Private demo for visitors
+- [ ] Deploy
 - [ ] Thalassemia patient scheduling
 - [ ] Admin dashboard, Urdu/English, CI

@@ -17,20 +17,26 @@ import {
   requestIdSchema,
   type CreateRequestInput,
 } from './request.schemas.js';
+import { DemoService } from '../demo/demo.service.js';
 import { RequestsService } from './requests.service.js';
 
 @Controller('requests')
 export class RequestsController {
-  constructor(private readonly requests: RequestsService) {}
+  constructor(
+    private readonly requests: RequestsService,
+    private readonly demo: DemoService,
+  ) {}
 
   /** Post a request; returns it with how many donors were alerted. */
   @Can(RequestPolicy, 'post')
   @Post()
-  create(
+  async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createRequestSchema }) body: CreateRequestInput,
   ) {
-    return this.requests.create(user, body);
+    const request = await this.requests.create(user, body);
+    if (user.demo) this.demo.respondSoon(request.id);
+    return request;
   }
 
   /** The requests the signed-in user posted. */

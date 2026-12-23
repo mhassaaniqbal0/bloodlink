@@ -10,6 +10,7 @@ const user = (role: AuthUser['role']): AuthUser => ({
   role,
   verifiedAt: null,
   createdAt: new Date(),
+  demo: false,
 });
 
 describe('who can request and donate', () => {

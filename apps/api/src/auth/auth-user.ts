@@ -9,6 +9,8 @@ export interface AuthUser {
   role: Role;
   verifiedAt: Date | null;
   createdAt: Date;
+  /** In a visitor's temporary demo, not a real account. */
+  demo: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function toAuthUser(user: User): AuthUser {
     role: user.role,
     verifiedAt: user.verifiedAt,
     createdAt: user.createdAt,
+    demo: user.demoGroup !== null,
   };
 }
 

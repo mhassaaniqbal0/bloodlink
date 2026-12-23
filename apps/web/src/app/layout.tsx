@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
+import { DemoBanner } from "@/components/demo";
 import { Header } from "@/components/header";
 import "./globals.css";
 
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-stone-50 text-stone-900">
         <AuthProvider>
           <Header />
+          <DemoBanner />
           <main className="flex-1">{children}</main>
         </AuthProvider>
       </body>

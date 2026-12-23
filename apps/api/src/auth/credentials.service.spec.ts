@@ -15,7 +15,7 @@ async function storedUser(password: string): Promise<User> {
   return {
     id: 'u1', name: 'Ali', email: 'ali@example.com', phone: null, role: 'DONOR',
     passwordHash: await hasher.hash(password), verifiedAt: null,
-    createdAt: new Date(), updatedAt: new Date(),
+    createdAt: new Date(), updatedAt: new Date(), demoGroup: null,
   };
 }
 

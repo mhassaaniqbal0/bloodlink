@@ -33,6 +33,8 @@ interface AuthContextValue {
   user: User | null;
   logIn(email: string, password: string): Promise<User>;
   signUp(input: { name: string; email: string; password: string; phone?: string; role: 'DONOR' | 'REQUESTER' }): Promise<User>;
+  /** Starts a private, temporary demo and signs in to it. */
+  startDemo(): Promise<User>;
   logOut(): Promise<void>;
   /** An access token valid for at least another minute (for the live connection), or null when signed out. */
   getAccessToken(): Promise<string | null>;
@@ -148,6 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signUp(input) {
         const session = await apiFetch<Session>('/auth/signup', { method: 'POST', body: JSON.stringify(input) });
         return accept(session);
+      },
+      async startDemo() {
+        return accept(await apiFetch<Session>('/auth/demo', { method: 'POST' }));
       },
       async logOut() {
         // Stop this device's alerts first, while we can still prove who we are.
