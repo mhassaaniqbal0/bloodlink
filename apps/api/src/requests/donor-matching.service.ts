@@ -44,6 +44,9 @@ const canDonate = (now: Date) => Prisma.sql`
  * (alerts on, 18–60, no donation in the last 90 days), and close enough, both
  * for the search radius and for the donor's own alert radius. Nearest first.
  *
+ * Donors and requests in a visitor's demo only match others in the same demo,
+ * and real ones only match real ones.
+ *
  * The search starts at 5 km and widens to 10 and 25 km until it has
  * `targetDonorCount(unitsNeeded)` donors (3 per unit).
  *
@@ -87,6 +90,8 @@ export class DonorMatchingService {
     >`
       SELECT r."id" AS "requestId", ST_Distance(d."location", r."location") / 1000 AS "distanceKm"
       FROM "DonorProfile" d JOIN "BloodRequest" r ON r."requesterId" <> d."userId"
+        JOIN "User" du ON du."id" = d."userId"
+        JOIN "User" ru ON ru."id" = r."requesterId" AND ru."demoGroup" IS NOT DISTINCT FROM du."demoGroup"
       WHERE d."userId" = ${donorId}
         AND ${canDonate(now)}
         AND r."status" = 'OPEN'
@@ -113,9 +118,10 @@ export class DonorMatchingService {
     >`
       WITH here AS (SELECT ST_SetSRID(ST_MakePoint(${q.location.lng}, ${q.location.lat}), 4326)::geography AS point)
       SELECT d."userId", ST_Distance(d."location", here.point) / 1000 AS "distanceKm"
-      FROM "DonorProfile" d, here
+      FROM here, "DonorProfile" d JOIN "User" du ON du."id" = d."userId"
       WHERE d."bloodGroup" = ANY(${groups}::"BloodGroup"[])
         AND d."userId" <> ${q.excludeUserId}
+        AND du."demoGroup" IS NOT DISTINCT FROM (SELECT "demoGroup" FROM "User" WHERE "id" = ${q.excludeUserId})
         AND ${canDonate(q.now)}
         AND ST_DWithin(d."location", here.point, ${radiusKm * 1000})
         AND ST_DWithin(d."location", here.point, d."notifyRadiusKm" * 1000)

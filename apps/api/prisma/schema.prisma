@@ -60,6 +60,8 @@ model User {
   phone        String?
   role         Role      @default(DONOR)
   verifiedAt   DateTime?
+  /// Set for the made-up people in one visitor's demo. Null for real accounts. Only people with the same value are matched.
+  demoGroup    String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -67,6 +69,8 @@ model User {
   requests          BloodRequest[]
   pushSubscriptions PushSubscription[]
   notifications     Notification[]
+
+  @@index([demoGroup, createdAt])
 }
 
 model DonorProfile {

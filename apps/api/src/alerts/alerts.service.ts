@@ -60,7 +60,14 @@ export class AlertsService {
               distanceKm: true,
               donor: {
                 select: {
-                  user: { select: { id: true, name: true, email: true } },
+                  user: {
+                    select: {
+                      id: true,
+                      name: true,
+                      email: true,
+                      demoGroup: true,
+                    },
+                  },
                 },
               },
             },
@@ -104,7 +111,12 @@ export class AlertsService {
         ),
       ]);
       const reached = alerts
-        .filter((a) => pushed.has(a.user.id) || emailed.has(a.user.email))
+        .filter(
+          (a) =>
+            pushed.has(a.user.id) ||
+            emailed.has(a.user.email) ||
+            a.user.demoGroup !== null, // made-up donors: shown as alerted so the demo looks like the real thing
+        )
         .map((a) => a.user.id);
       const now = new Date();
       await this.prisma.$transaction([

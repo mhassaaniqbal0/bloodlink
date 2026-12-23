@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@/lib/auth';
+import { TryDemo } from './demo';
 import { ButtonLink } from './ui';
 
 /** The home page buttons. Someone who is signed in doesn't need another account. */
@@ -22,6 +23,9 @@ export function HomeActions() {
       <ButtonLink href="/login" variant="secondary">
         Log in
       </ButtonLink>
+      <div className="w-full">
+        <TryDemo />
+      </div>
     </>
   );
 }

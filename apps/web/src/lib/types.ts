@@ -8,6 +8,8 @@ export interface User {
   role: Role;
   verifiedAt: string | null;
   createdAt: string;
+  /** In a temporary demo, not a real account. */
+  demo: boolean;
 }
 
 export interface Session {

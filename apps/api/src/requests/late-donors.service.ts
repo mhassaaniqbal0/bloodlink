@@ -47,10 +47,11 @@ export class LateDonorsService {
   @Cron(CronExpression.EVERY_5_MINUTES, { name: 'top-up-requests' })
   async topUpShortRequests(now = new Date()): Promise<void> {
     const short = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "BloodRequest"
-      WHERE "status" = 'OPEN' AND "expiresAt" > (${now}::timestamptz AT TIME ZONE 'UTC')
-        AND "matchedDonors" < "unitsNeeded" * ${DONORS_PER_UNIT}::int
-      ORDER BY "expiresAt"
+      SELECT r."id" FROM "BloodRequest" r
+      JOIN "User" u ON u."id" = r."requesterId" AND u."demoGroup" IS NULL -- demos get no new donors
+      WHERE r."status" = 'OPEN' AND r."expiresAt" > (${now}::timestamptz AT TIME ZONE 'UTC')
+        AND r."matchedDonors" < r."unitsNeeded" * ${DONORS_PER_UNIT}::int
+      ORDER BY r."expiresAt"
       LIMIT 200`;
     for (const { id } of short) {
       try {

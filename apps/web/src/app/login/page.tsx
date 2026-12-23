@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { TryDemo } from '@/components/demo';
 import { Button, Card, Field, FormError, Input, textLink } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -49,6 +50,9 @@ export default function LoginPage() {
             Create an account
           </Link>
         </p>
+        <div className="mt-2">
+          <TryDemo />
+        </div>
       </Card>
     </div>
   );

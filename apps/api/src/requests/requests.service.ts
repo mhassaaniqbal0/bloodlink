@@ -144,7 +144,9 @@ export class RequestsService {
    */
   async create(
     user: AuthUser,
-    input: CreateRequestInput,
+    input: Omit<CreateRequestInput, 'contactPhone'> & {
+      contactPhone: string | null;
+    },
     now = new Date(),
   ): Promise<OwnRequestView> {
     const since = new Date(now.getTime() - 24 * 3600_000);
