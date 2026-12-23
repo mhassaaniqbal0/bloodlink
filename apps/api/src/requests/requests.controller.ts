@@ -33,7 +33,7 @@ export class RequestsController {
     return this.requests.create(user, body);
   }
 
-  /** The signed-in requester's own requests. */
+  /** The requests the signed-in user posted. */
   @Can(RequestPolicy, 'post')
   @Get('mine')
   listOwn(@CurrentUser() user: AuthUser) {

@@ -1,14 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { BloodGroupPicker, ChoiceButtons } from '@/components/choices';
 import type { LatLng } from '@/components/location-picker';
 import { RequireAuth } from '@/components/require-auth';
 import { URGENCY_LABEL } from '@/components/request-bits';
-import { Button, Card, control, Field, FormError, Input, Select, textLink } from '@/components/ui';
+import { Button, Card, control, Field, FormError, Input, Select } from '@/components/ui';
 import { ApiError, formatPhone } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { CITIES } from '@/lib/constants';
@@ -46,19 +45,6 @@ function NewRequestForm() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
-
-  if (user?.role === 'DONOR') {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-12">
-        <Card>
-          <p>Blood requests are posted from a requester account. Donor accounts receive them.</p>
-          <Link href="/dashboard" className={`mt-4 inline-block ${textLink}`}>
-            Go to your dashboard
-          </Link>
-        </Card>
-      </div>
-    );
-  }
 
   function pickLocation(p: LatLng) {
     setLocation(p);

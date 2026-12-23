@@ -87,7 +87,10 @@ describe('Blood requests and matching (e2e)', () => {
   let secondRequestId: string;
   let expiringRequestId: string;
 
-  async function makeUser(key: string, role: 'DONOR' | 'REQUESTER') {
+  async function makeUser(
+    key: string,
+    role: 'DONOR' | 'REQUESTER' | 'HOSPITAL',
+  ) {
     const user = await prisma.user.create({
       data: {
         name: `E2E ${key}`,
@@ -519,16 +522,46 @@ describe('Blood requests and matching (e2e)', () => {
     expect(res.body).toHaveLength(3);
   });
 
-  it('checks roles and input', async () => {
-    await http
+  it('lets a donor request blood, without matching them to their own request', async () => {
+    // Fully eligible, so only being the requester can keep them out.
+    await prisma.donorProfile.update({
+      where: { userId: ids.oNeg2km },
+      data: { lastDonationAt: null, available: true },
+    });
+    const res = await http
       .post('/requests')
       .set(as('oNeg2km'))
       .send(newRequest)
-      .expect(403);
+      .expect(201);
+    const id = res.body.id as string;
+    const matched = await prisma.requestMatch.findMany({
+      where: { requestId: id },
+    });
+    expect(matched.map((m) => m.donorId)).not.toContain(ids.oNeg2km);
+
+    const mine = await http
+      .get('/requests/mine')
+      .set(as('oNeg2km'))
+      .expect(200);
+    expect(mine.body.map((r: { id: string }) => r.id)).toEqual([id]);
+    await http.post(`/requests/${id}/pledge`).set(as('oNeg2km')).expect(404);
+
+    // Still only the owner's to manage.
+    await http.post(`/requests/${id}/cancel`).set(as('requester')).expect(403);
+    await http.post(`/requests/${id}/cancel`).set(as('oNeg2km')).expect(200);
+  });
+
+  it('checks roles and input', async () => {
+    // Hospitals post requests, but they are not donors.
+    await makeUser('hospital', 'HOSPITAL');
+    await http.get('/requests/mine').set(as('hospital')).expect(200);
+    await http.get('/requests/nearby').set(as('hospital')).expect(403);
+    await http.get('/donors/me').set(as('hospital')).expect(403);
+    // Someone who was not matched can't pledge.
     await http
       .post(`/requests/${requestId}/pledge`)
       .set(as('requester'))
-      .expect(403);
+      .expect(404);
     await http.get('/requests/nearby').expect(401);
     await http.get(`/requests/${requestId}`).set(as('oNeg2km')).expect(200);
     await http.get('/requests/not-a-uuid').set(as('requester')).expect(400);

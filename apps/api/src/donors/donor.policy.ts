@@ -1,5 +1,5 @@
 import { Policy, type PolicyBefore } from '@nestjs/authorization';
-import type { AuthUser } from '../auth/auth-user.js';
+import { isPerson, type AuthUser } from '../auth/auth-user.js';
 
 @Policy()
 export class DonorPolicy implements PolicyBefore<AuthUser> {
@@ -7,8 +7,8 @@ export class DonorPolicy implements PolicyBefore<AuthUser> {
     return user?.role === 'ADMIN' ? true : undefined;
   }
 
-  /** Donor accounts manage their own donor profile. */
+  /** Anyone except a hospital can become a donor and manage their own profile. */
   manageOwnProfile(user: AuthUser | null) {
-    return user?.role === 'DONOR';
+    return isPerson(user);
   }
 }
