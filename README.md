@@ -4,7 +4,9 @@
 
 BloodLink matches urgent blood requests with nearby donors who have a compatible blood group and are eligible to donate. It also keeps each donor's phone number and exact location private until they agree to help.
 
-> Status: in development. Phase 1 (MVP) is being built.
+**Live site: [bloodlink-beta-mauve.vercel.app](https://bloodlink-beta-mauve.vercel.app)**
+
+Click **Try the demo** on the home page to look around without an account. Post a B+ request in Islamabad, and a made-up donor answers a few seconds later while you watch.
 
 ## The problem
 
@@ -64,9 +66,9 @@ Run all tests with `npm test`.
 ## Deploying
 
 1. **Database (Neon):** create a separate branch for the live site, so local work never touches real users.
-2. **API (Railway):** new project from this repository, root directory left empty. [`railway.json`](railway.json) has the build, migration and start commands. Add the variables from [`apps/api/.env.example`](apps/api/.env.example), with `CLIENT_IP_HEADER=x-real-ip`.
+2. **API (Railway):** new project from this repository, root directory left empty. [`railway.json`](railway.json) has the build, migration and start commands. Check that they appear in the service settings; if Railway filled in its own instead, copy them over by hand, including the pre-deploy command that updates the database. Add the variables from [`apps/api/.env.example`](apps/api/.env.example), with `CLIENT_IP_HEADER=x-real-ip`.
 3. **Web (Vercel):** import this repository, set the root directory to `apps/web`, and set `NEXT_PUBLIC_API_URL` to the Railway address.
-4. Set `WEB_ORIGIN` on Railway to the Vercel address.
+4. Set `WEB_ORIGIN` on Railway to the full Vercel address, with `https://` and no `/` at the end.
 
 Rate limits read each visitor's address from the header named in `CLIENT_IP_HEADER`. Only name one the host always sets itself.
 
@@ -81,6 +83,6 @@ Rate limits read each visitor's address from the header named in `CLIENT_IP_HEAD
 - [x] Browser push alerts (Web Push) and email alerts (Resend) for matched donors
 - [x] Live updates (Socket.io), contact sharing after a pledge, mark donated, request expiry
 - [x] Private demo for visitors
-- [ ] Deploy
+- [x] Deploy
 - [ ] Thalassemia patient scheduling
 - [ ] Admin dashboard, Urdu/English, CI
