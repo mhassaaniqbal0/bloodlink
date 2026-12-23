@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { AlertsSwitch } from '@/components/alerts-switch';
 import { Button, Card, FormError } from '@/components/ui';
 import { RequireAuth } from '@/components/require-auth';
 import { ApiError } from '@/lib/api';
@@ -23,6 +24,7 @@ function Dashboard() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold">Assalam-o-Alaikum, {user?.name.split(' ')[0]}</h1>
+      <AlertsSwitch role={user?.role} />
       {user?.role === 'DONOR' ? <DonorPanel /> : <RequesterPanel />}
     </div>
   );

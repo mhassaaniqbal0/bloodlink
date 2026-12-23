@@ -2,6 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import { TokenService } from '@nestjs/authentication';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
+import { AlertsService } from '../src/alerts/alerts.service.js';
+import { EmailService } from '../src/alerts/email.service.js';
+import { PushService } from '../src/alerts/push.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RequestExpiryService } from '../src/requests/request-expiry.service.js';
 import { createTestApp } from './app.factory.js';
@@ -79,6 +82,8 @@ describe('Blood requests and matching (e2e)', () => {
   const tokens: Record<string, string> = {};
   const ids: Record<string, string> = {};
   let requestId: string;
+  let postAlert: ReturnType<typeof vi.spyOn>;
+  let pledgeAlert: ReturnType<typeof vi.spyOn>;
   let secondRequestId: string;
   let expiringRequestId: string;
 
@@ -103,6 +108,9 @@ describe('Blood requests and matching (e2e)', () => {
     app = await createTestApp();
     await app.listen(0); // a real port, for the socket.io tests
     prisma = app.get(PrismaService);
+    // Watch alerts without changing them.
+    postAlert = vi.spyOn(app.get(AlertsService), 'requestPosted');
+    pledgeAlert = vi.spyOn(app.get(AlertsService), 'donorPledged');
     http = request(app.getHttpServer());
     await makeUser('requester', 'REQUESTER');
     for (const d of DONORS) {
@@ -163,6 +171,55 @@ describe('Blood requests and matching (e2e)', () => {
       where: { userId: { in: Object.values(ids) }, type: 'BLOOD_REQUEST' },
     });
     expect(alerts).toBe(3);
+    expect(postAlert).toHaveBeenCalledWith(requestId);
+  });
+
+  it('alerts matched donors by push and email, without the patient’s name', async () => {
+    const push = vi
+      .spyOn(app.get(PushService), 'sendToUsers')
+      .mockResolvedValue(0);
+    const email = vi.spyOn(app.get(EmailService), 'send').mockResolvedValue(0);
+    try {
+      await app.get(AlertsService).requestPosted(requestId);
+
+      const pushed = push.mock.calls[0][0];
+      expect(pushed.map((p) => p.userId)).toEqual([
+        ids.oNeg2km,
+        ids.bPos7km,
+        ids.oPos20km,
+      ]);
+      expect(pushed[0].message).toEqual({
+        title: 'Critical: B+ blood needed 2 km away',
+        body: 'Bolan Medical Complex, Quetta. Tap to see if you can help.',
+        url: `/requests/${requestId}`,
+        tag: `request-${requestId}`,
+      });
+
+      const emails = email.mock.calls[0][0];
+      expect(emails.map((e) => e.to)).toEqual(
+        ['oNeg2km', 'bPos7km', 'oPos20km'].map((k) =>
+          `e2e-${k}-${stamp}@test.bloodlink`.toLowerCase(),
+        ),
+      );
+      expect(emails[1].subject).toBe('Critical: B+ blood needed 7 km from you');
+      // Alerts can show on a lock screen, so they never name the patient.
+      expect(JSON.stringify([pushed, emails])).not.toContain('E2E Patient');
+
+      // When a donor pledges, the requester's devices are told.
+      push.mockClear();
+      await app.get(AlertsService).donorPledged(requestId, ids.bPos7km);
+      expect(push).toHaveBeenCalledWith([
+        {
+          userId: ids.requester,
+          message: expect.objectContaining({
+            title: 'E2E bPos7km is on the way',
+          }),
+        },
+      ]);
+    } finally {
+      push.mockRestore();
+      email.mockRestore();
+    }
   });
 
   it('shows the request to alerted donors with their distance, and hides it from everyone else', async () => {
@@ -195,6 +252,7 @@ describe('Blood requests and matching (e2e)', () => {
       unitsPledged: 1,
       myPledge: 'GOING',
     });
+    expect(pledgeAlert).toHaveBeenCalledWith(requestId, ids.oNeg2km);
 
     // Pledging twice changes nothing.
     await http
