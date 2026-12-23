@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button, Card, Field, FormError, Input } from '@/components/ui';
+import { Button, Card, Field, FormError, Input, textLink } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -52,15 +52,15 @@ export default function SignupPage() {
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <Card>
-        <h1 className="text-2xl font-bold">Create your account</h1>
+        <h1 className="text-3xl font-medium">Create your account</h1>
         <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
           <fieldset className="grid grid-cols-2 gap-2">
-            <legend className="mb-1.5 text-sm font-medium text-stone-800">I am here because…</legend>
+            <legend className="mb-2 text-sm font-medium text-stone-800">What brings you here?</legend>
             {roles.map((r) => (
               <label
                 key={r.value}
-                className={`cursor-pointer rounded-xl border p-3 text-sm ${
-                  role === r.value ? 'border-red-700 bg-red-50 ring-2 ring-red-700/20' : 'border-stone-300 bg-white'
+                className={`cursor-pointer rounded-lg border p-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-stone-900 ${
+                  role === r.value ? 'border-stone-900 bg-stone-100 ring-1 ring-stone-900' : 'border-stone-300 bg-white hover:bg-stone-50'
                 }`}
               >
                 <input
@@ -71,7 +71,7 @@ export default function SignupPage() {
                   onChange={() => setRole(r.value)}
                   className="sr-only"
                 />
-                <span className="block font-semibold">{r.title}</span>
+                <span className="block font-medium">{r.title}</span>
                 <span className="mt-1 block text-stone-600">{r.body}</span>
               </label>
             ))}
@@ -102,7 +102,7 @@ export default function SignupPage() {
         </form>
         <p className="mt-6 text-sm text-stone-600">
           Already have an account?{' '}
-          <Link href="/login" className="font-semibold text-red-700 hover:underline">
+          <Link href="/login" className={textLink}>
             Log in
           </Link>
         </p>

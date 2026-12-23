@@ -1,4 +1,8 @@
 import { BLOOD_GROUPS } from '@bloodlink/shared';
+import { formatGroup } from '@/lib/blood';
+
+const option = 'h-11 rounded-lg border font-medium transition-colors';
+const idle = 'border-stone-300 bg-white text-stone-800 hover:bg-stone-100';
 
 /** A row of toggle buttons for picking one option. */
 export function ChoiceButtons<T extends string | number>({
@@ -22,9 +26,7 @@ export function ChoiceButtons<T extends string | number>({
           type="button"
           onClick={() => onChange(o)}
           aria-pressed={value === o}
-          className={`rounded-lg border py-2 text-sm font-semibold ${
-            value === o ? 'border-red-700 bg-red-50 text-red-800' : 'border-stone-300 bg-white text-stone-700 hover:border-red-700'
-          }`}
+          className={`${option} text-sm ${value === o ? 'border-stone-900 bg-stone-900 text-white' : idle}`}
         >
           {label(o)}
         </button>
@@ -43,11 +45,9 @@ export function BloodGroupPicker({ value, onChange }: { value: string; onChange:
           type="button"
           onClick={() => onChange(g)}
           aria-pressed={value === g}
-          className={`rounded-lg border py-2.5 text-base font-bold ${
-            value === g ? 'border-red-700 bg-red-700 text-white' : 'border-stone-300 bg-white text-stone-800 hover:border-red-700'
-          }`}
+          className={`${option} text-base ${value === g ? 'border-red-700 bg-red-700 text-white' : idle}`}
         >
-          {g}
+          {formatGroup(g)}
         </button>
       ))}
     </div>

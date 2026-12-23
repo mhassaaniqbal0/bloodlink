@@ -64,7 +64,7 @@ export default function LocationPicker({
       center={[center.lat, center.lng]}
       zoom={value ? 12 : 11}
       scrollWheelZoom={false}
-      className="h-80 w-full rounded-xl border border-stone-300"
+      className="h-80 w-full rounded-lg border border-stone-300"
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

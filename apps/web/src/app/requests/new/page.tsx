@@ -8,7 +8,7 @@ import { BloodGroupPicker, ChoiceButtons } from '@/components/choices';
 import type { LatLng } from '@/components/location-picker';
 import { RequireAuth } from '@/components/require-auth';
 import { URGENCY_LABEL } from '@/components/request-bits';
-import { Button, Card, Field, FormError, Input, Select } from '@/components/ui';
+import { Button, Card, control, Field, FormError, Input, Select, textLink } from '@/components/ui';
 import { ApiError, formatPhone } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { CITIES } from '@/lib/constants';
@@ -16,7 +16,7 @@ import type { OwnBloodRequest, Urgency } from '@/lib/types';
 
 const LocationPicker = dynamic(() => import('@/components/location-picker'), {
   ssr: false,
-  loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-stone-200" />,
+  loading: () => <div className="h-80 w-full rounded-lg bg-stone-200" />,
 });
 
 const URGENCIES: Urgency[] = ['CRITICAL', 'URGENT', 'NORMAL'];
@@ -52,7 +52,7 @@ function NewRequestForm() {
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <p>Blood requests are posted from a requester account. Donor accounts receive them.</p>
-          <Link href="/dashboard" className="mt-4 inline-block font-semibold text-red-700 hover:underline">
+          <Link href="/dashboard" className={`mt-4 inline-block ${textLink}`}>
             Go to your dashboard
           </Link>
         </Card>
@@ -108,15 +108,15 @@ function NewRequestForm() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold">Request blood</h1>
-      <p className="mt-1 text-stone-600">
+      <h1 className="text-3xl font-medium">Request blood</h1>
+      <p className="mt-2 text-stone-600">
         We alert eligible donors with a matching blood group near the hospital, nearest first.
       </p>
 
-      <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-6">
+      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-6">
         <FormError message={error} />
 
-        <Card className="flex flex-col gap-4">
+        <Card className="flex flex-col gap-6">
           <Field label="Patient name" error={fieldErrors.patientName}>
             <Input
               required
@@ -126,7 +126,7 @@ function NewRequestForm() {
             />
           </Field>
 
-          <Field label="Patient’s blood group" error={fieldErrors.bloodGroup}>
+          <Field label="Patient’s blood group" error={fieldErrors.bloodGroup} group>
             <BloodGroupPicker value={bloodGroup} onChange={setBloodGroup} />
           </Field>
 
@@ -142,12 +142,12 @@ function NewRequestForm() {
             />
           </Field>
 
-          <Field label="How urgent is it?" error={fieldErrors.urgency}>
+          <Field label="How urgent is it?" error={fieldErrors.urgency} group>
             <ChoiceButtons options={URGENCIES} value={urgency} onChange={setUrgency} label={URGENCY_LABEL} columns={3} />
           </Field>
         </Card>
 
-        <Card className="flex flex-col gap-4">
+        <Card className="flex flex-col gap-6">
           <Field label="Hospital" error={fieldErrors.hospitalName}>
             <Input
               required
@@ -176,7 +176,7 @@ function NewRequestForm() {
             </Select>
           </Field>
 
-          <div className="flex flex-col gap-1.5 text-sm">
+          <div className="flex flex-col gap-2 text-sm">
             <span className="font-medium text-stone-800">Hospital location</span>
             <LocationPicker value={location} onChange={pickLocation} />
             {fieldErrors.location ? (
@@ -191,8 +191,8 @@ function NewRequestForm() {
           </div>
         </Card>
 
-        <Card className="flex flex-col gap-4">
-          <Field label="Keep the request open for" error={fieldErrors.expiresInHours}>
+        <Card className="flex flex-col gap-6">
+          <Field label="Keep the request open for" error={fieldErrors.expiresInHours} group>
             <ChoiceButtons options={DURATIONS} value={expiresInHours} onChange={setExpiresInHours} label={(h) => `${h} hours`} />
           </Field>
 
@@ -202,7 +202,7 @@ function NewRequestForm() {
               maxLength={500}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base outline-none focus:border-red-700 focus:ring-2 focus:ring-red-700/20"
+              className={control}
             />
           </Field>
         </Card>

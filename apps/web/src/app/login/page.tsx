@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button, Card, Field, FormError, Input } from '@/components/ui';
+import { Button, Card, Field, FormError, Input, textLink } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -30,8 +30,8 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <Card>
-        <h1 className="text-2xl font-bold">Log in</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <h1 className="text-3xl font-medium">Log in</h1>
+        <p className="mt-2 text-sm text-stone-600">
           Try the demo donor: <span className="font-mono">donor@demo.bloodlink</span> /{' '}
           <span className="font-mono">bloodlink-demo</span>
         </p>
@@ -49,7 +49,7 @@ export default function LoginPage() {
         </form>
         <p className="mt-6 text-sm text-stone-600">
           New here?{' '}
-          <Link href="/signup" className="font-semibold text-red-700 hover:underline">
+          <Link href="/signup" className={textLink}>
             Create an account
           </Link>
         </p>

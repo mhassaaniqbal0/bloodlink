@@ -45,12 +45,12 @@ export function AlertsSwitch({ role }: { role?: string }) {
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">
+        <div className="min-w-48 flex-1">
+          <h2 className="font-medium">
             Alerts on this device{' '}
             {state === 'on' ? <span className="ml-1 text-sm font-normal text-green-700">On</span> : null}
           </h2>
-          <p className="mt-0.5 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-stone-600">
             {state === 'unsupported'
               ? 'This browser can’t show alerts. On iPhone, add BloodLink to your Home Screen first.'
               : state === 'blocked'
