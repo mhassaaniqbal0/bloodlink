@@ -1,0 +1,22 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "npm run build:shared && npm run db:generate -w @bloodlink/api && npm run build -w @bloodlink/api",
+    "watchPatterns": [
+      "/apps/api/**",
+      "/packages/shared/**",
+      "/package.json",
+      "/package-lock.json",
+      "/railway.json"
+    ]
+  },
+  "deploy": {
+    "preDeployCommand": [
+      "npm run db:deploy -w @bloodlink/api"
+    ],
+    "startCommand": "node apps/api/dist/main.js",
+    "healthcheckPath": "/health",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

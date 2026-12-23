@@ -59,7 +59,10 @@ function RequestDetails() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, FALLBACK_REFRESH_MS);
+    // Not in a background tab: each check keeps the database awake.
+    const timer = setInterval(() => {
+      if (!document.hidden) load();
+    }, FALLBACK_REFRESH_MS);
     return () => clearInterval(timer);
   }, [load]);
 

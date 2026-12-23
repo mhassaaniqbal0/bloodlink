@@ -17,7 +17,8 @@ export class RequestExpiryService {
     private readonly requests: RequestsService,
   ) {}
 
-  @Cron(CronExpression.EVERY_5_MINUTES, { name: 'expire-requests' })
+  /** Runs together with the donor top-up, so the database can pause in between. */
+  @Cron(CronExpression.EVERY_30_MINUTES, { name: 'expire-requests' })
   async expireDue(now = new Date()): Promise<number> {
     const due = await this.prisma.bloodRequest.findMany({
       where: { status: { in: ['OPEN', 'COVERED'] }, expiresAt: { lte: now } },

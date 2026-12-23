@@ -30,7 +30,7 @@ In Pakistan, families often find blood donors by posting in WhatsApp groups and 
 | API | NestJS, Prisma, Socket.io |
 | Database | PostgreSQL + PostGIS (Neon) |
 | Shared rules | TypeScript package with unit tests (Vitest) |
-| Hosting | Vercel (web), Render (API), Neon (database) |
+| Hosting | Vercel (web), Railway (API), Neon (database) |
 
 ## Project structure
 
@@ -64,9 +64,9 @@ Run all tests with `npm test`.
 ## Deploying
 
 1. **Database (Neon):** create a separate branch for the live site, so local work never touches real users.
-2. **API (Render):** New > Blueprint, pick this repository. [`render.yaml`](render.yaml) has the settings; Render asks for the secrets.
-3. **Web (Vercel):** import this repository, set the root directory to `apps/web`, and set `NEXT_PUBLIC_API_URL` to the Render address.
-4. Set `WEB_ORIGIN` on Render to the Vercel address.
+2. **API (Railway):** new project from this repository, root directory left empty. [`railway.json`](railway.json) has the build, migration and start commands. Add the variables from [`apps/api/.env.example`](apps/api/.env.example), with `CLIENT_IP_HEADER=x-real-ip`.
+3. **Web (Vercel):** import this repository, set the root directory to `apps/web`, and set `NEXT_PUBLIC_API_URL` to the Railway address.
+4. Set `WEB_ORIGIN` on Railway to the Vercel address.
 
 Rate limits read each visitor's address from the header named in `CLIENT_IP_HEADER`. Only name one the host always sets itself.
 
