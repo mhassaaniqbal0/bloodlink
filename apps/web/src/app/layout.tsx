@@ -15,9 +15,19 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "BloodLink — find eligible blood donors nearby";
+const description =
+  "BloodLink matches urgent blood requests with nearby, eligible donors in Islamabad and Rawalpindi.";
+
+// Link previews need full addresses. Vercel provides the live one at build time.
+const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+
 export const metadata: Metadata = {
-  title: "BloodLink — find eligible blood donors nearby",
-  description: "BloodLink matches urgent blood requests with nearby, eligible donors in Islamabad and Rawalpindi.",
+  metadataBase: new URL(productionHost ? `https://${productionHost}` : "http://localhost:3000"),
+  title,
+  description,
+  openGraph: { title, description, siteName: "BloodLink", type: "website", locale: "en_US", url: "/" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
